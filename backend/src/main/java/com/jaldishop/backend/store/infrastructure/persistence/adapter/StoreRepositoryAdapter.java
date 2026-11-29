@@ -11,10 +11,15 @@ import com.jaldishop.backend.store.infrastructure.persistence.repository.StoreCa
 import com.jaldishop.backend.store.infrastructure.persistence.repository.StoreJpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 public class StoreRepositoryAdapter implements StoreRepository {
@@ -55,6 +60,16 @@ public class StoreRepositoryAdapter implements StoreRepository {
     public Optional<Store> findById(UUID id) {
         return storeJpaRepository.findById(id)
                 .map(mapper::toDomain);
+    }
+
+    @Override
+    public Map<UUID, Store> findAllByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return storeJpaRepository.findAllById(ids).stream()
+                .map(mapper::toDomain)
+                .collect(Collectors.toMap(Store::getId, Function.identity(), (a, b) -> a));
     }
 
     @Override

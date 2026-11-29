@@ -32,8 +32,8 @@ COPY --from=build /app/target/*.jar app.jar
 # Exponer el puerto del backend
 EXPOSE 8080
 
-# Optimización de memoria JVM para contenedores
-ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
+# Optimización de memoria JVM para contenedores (calibrado para 512 MB RAM)
+ENV JAVA_OPTS="-XX:+UseContainerSupport -Xms128m -Xmx240m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -Xss256k -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -Djava.security.egd=file:/dev/./urandom"
 
 # Comando de inicio
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
