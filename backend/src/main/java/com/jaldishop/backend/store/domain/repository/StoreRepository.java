@@ -3,13 +3,19 @@ package com.jaldishop.backend.store.domain.repository;
 import com.jaldishop.backend.store.domain.enums.StoreStatus;
 import com.jaldishop.backend.store.domain.model.Store;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface StoreRepository {
     Store save(Store store);
     Optional<Store> findById(UUID id);
+    default Map<UUID, Store> findAllByIds(Collection<UUID> ids) {
+        return Collections.emptyMap();
+    }
     Optional<Store> findByOwnerUserId(UUID ownerUserId);
     default Optional<Store> findByMerchantUserId(UUID merchantUserId) {
         return findByOwnerUserId(merchantUserId);
