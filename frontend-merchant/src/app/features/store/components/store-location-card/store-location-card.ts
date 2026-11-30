@@ -42,6 +42,7 @@ export class StoreLocationCard {
   readonly isLocating = this.geoService.isLocating;
   readonly geoError = this.geoService.errorMessage;
   readonly showManualGps = signal<boolean>(false);
+  readonly gpsAccuracyMeters = signal<number | null>(null);
 
   toggleManualGps(): void {
     this.showManualGps.update((prev) => !prev);
@@ -50,6 +51,7 @@ export class StoreLocationCard {
   async onUseCurrentLocation(): Promise<void> {
     try {
       const pos = await this.geoService.getCurrentPosition();
+      this.gpsAccuracyMeters.set(pos.accuracy ?? null);
       this.form().patchValue({
         latitude: Number(pos.latitude.toFixed(6)),
         longitude: Number(pos.longitude.toFixed(6)),
@@ -61,6 +63,8 @@ export class StoreLocationCard {
   }
 
   onCoordinatesChange(coords: { lat: number; lng: number }): void {
+    this.geoService.cancel();
+    this.gpsAccuracyMeters.set(null);
     this.form().patchValue({
       latitude: coords.lat,
       longitude: coords.lng,

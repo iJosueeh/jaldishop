@@ -12,6 +12,7 @@ import { BentoFeatures } from '@/features/landing/components/BentoFeatures';
 import { FeaturedStoresGrid } from '@/features/landing/components/FeaturedStoresGrid';
 import { FinalCtaSection } from '@/features/landing/components/FinalCtaSection';
 import { Footer } from '@/shared/components/layout/Footer';
+import { FocusRefreshOnReturn } from '@/shared/components/FocusRefreshOnReturn';
 import { storeService } from '@/features/storefront/services/storeService';
 import { formatCurrency } from '@/shared/utils/formatters';
 
@@ -84,6 +85,7 @@ export default async function HomePage() {
 
       {/* 8. Global Footer */}
       <Footer />
+      <FocusRefreshOnReturn />
     </div>
   );
 }

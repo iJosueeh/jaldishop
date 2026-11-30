@@ -402,6 +402,7 @@ export class ProductService {
           const effectiveImageUrl = p.imageUrl?.trim() || images[0]?.imageUrl;
           return {
             ...p,
+            categoryName: this.resolveCategoryName(p.categoryId, p.categoryName),
             imageUrl: effectiveImageUrl,
             variants: effectiveVariants,
             minPrice,
@@ -496,8 +497,10 @@ export class ProductService {
       tap((data) => {
         if (seq !== this.categoriesSequence) return;
         this.loadedStoreId = storeId;
-        this.categories.set(data || []);
+        const categories = data || [];
+        this.categories.set(categories);
         this.isCategoriesLoaded.set(true);
+        this.syncProductCategoryNames(categories);
       }),
       catchError((error) => {
         return throwError(() => error);
@@ -1163,5 +1166,21 @@ export class ProductService {
     this.mutatingProductIds.set(new Set());
     this.deletingProductIds.set(new Set());
     this.clearFilters();
+  }
+
+  private resolveCategoryName(categoryId?: string, fallback?: string): string | undefined {
+    if (!categoryId) return fallback;
+    return this.categories().find((c) => c.id === categoryId)?.name ?? fallback;
+  }
+
+  private syncProductCategoryNames(categories: ProductCategory[]): void {
+    if (categories.length === 0 || this.products().length === 0) return;
+    const namesById = new Map(categories.map((c) => [c.id, c.name]));
+    this.products.update((current) =>
+      current.map((p) => {
+        const resolved = p.categoryId ? namesById.get(p.categoryId) : undefined;
+        return resolved && resolved !== p.categoryName ? { ...p, categoryName: resolved } : p;
+      }),
+    );
   }
 }

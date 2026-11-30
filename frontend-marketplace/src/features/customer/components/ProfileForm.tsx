@@ -13,6 +13,7 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Skeleton } from '@/shared/components/ui/Skeleton';
 import { PeruPhoneInput } from '@/shared/components/ui/PeruPhoneInput';
 import { notify, notifyKeys } from '@/shared/utils/notify';
+import { extractMarketplaceError } from '@/core/api/apiClient';
 import { User, Mail, Calendar, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 export function ProfileForm() {
@@ -97,7 +98,18 @@ export function ProfileForm() {
       setIsSuccess(true);
       setTimeout(() => setIsSuccess(false), 4000);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'No se pudo actualizar el perfil. Inténtalo de nuevo.';
+      const { message, fieldErrors } = extractMarketplaceError(
+        err,
+        'No se pudo actualizar el perfil. Inténtalo de nuevo.'
+      );
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((prev) => ({
+          ...prev,
+          ...(fieldErrors.firstName ? { firstName: fieldErrors.firstName } : {}),
+          ...(fieldErrors.lastName ? { lastName: fieldErrors.lastName } : {}),
+          ...(fieldErrors.phone ? { phone: fieldErrors.phone } : {}),
+        }));
+      }
       notify.error(message, { id: notifyKeys.profileError() });
     }
   };

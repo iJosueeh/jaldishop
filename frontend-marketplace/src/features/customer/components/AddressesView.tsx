@@ -13,6 +13,7 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Skeleton } from '@/shared/components/ui/Skeleton';
 import { MapPin, Plus, AlertCircle, ShieldCheck } from 'lucide-react';
 import { notify, notifyKeys } from '@/shared/utils/notify';
+import { extractMarketplaceError } from '@/core/api/apiClient';
 
 export function AddressesView() {
   const {
@@ -73,8 +74,9 @@ export function AddressesView() {
         });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar la dirección.';
-      notify.error(msg, { id: notifyKeys.address('save') });
+      const { message, fieldErrors } = extractMarketplaceError(err, 'No se pudo guardar la dirección.');
+      const firstFieldError = Object.values(fieldErrors)[0];
+      notify.error(firstFieldError || message, { id: notifyKeys.address('save') });
       throw err;
     }
   };
@@ -86,8 +88,8 @@ export function AddressesView() {
         id: notifyKeys.address('default'),
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo actualizar la dirección predeterminada.';
-      notify.error(msg, { id: notifyKeys.address('default') });
+      const { message } = extractMarketplaceError(err, 'No se pudo actualizar la dirección predeterminada.');
+      notify.error(message, { id: notifyKeys.address('default') });
     }
   };
 
@@ -98,8 +100,8 @@ export function AddressesView() {
         id: notifyKeys.address('delete'),
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo eliminar la dirección.';
-      notify.error(msg, { id: notifyKeys.address('delete') });
+      const { message } = extractMarketplaceError(err, 'No se pudo eliminar la dirección.');
+      notify.error(message, { id: notifyKeys.address('delete') });
       throw err;
     }
   };

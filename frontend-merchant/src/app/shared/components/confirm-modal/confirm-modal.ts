@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, effect, inject, input, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, effect, inject, input, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCloseOutline,
@@ -23,6 +24,8 @@ import {
 })
 export class ConfirmModal {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly document = inject(DOCUMENT);
   readonly isOpen = input<boolean>(false);
   readonly title = input<string>('¿Eliminar elemento?');
   readonly message = input<string>('Esta acción no se puede deshacer. ¿Deseas continuar?');
@@ -42,11 +45,17 @@ export class ConfirmModal {
   readonly isClosing = signal<boolean>(false);
 
   private closeTimeoutId?: ReturnType<typeof setTimeout>;
+  private placeholderComment?: Comment;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       if (this.closeTimeoutId) {
         clearTimeout(this.closeTimeoutId);
+      }
+      this.restoreFromBody();
+      const host = this.elementRef.nativeElement;
+      if (host.parentNode === this.document?.body) {
+        host.remove();
       }
     });
   }
@@ -58,6 +67,7 @@ export class ConfirmModal {
         clearTimeout(this.closeTimeoutId);
         this.closeTimeoutId = undefined;
       }
+      this.attachToBody();
       this.isRendered.set(true);
       this.isClosing.set(false);
     } else if (this.isRendered() && !this.isClosing()) {
@@ -110,7 +120,31 @@ export class ConfirmModal {
       this.isRendered.set(false);
       this.isClosing.set(false);
       this.closeTimeoutId = undefined;
+      this.restoreFromBody();
       callback?.();
     }, 180);
+  }
+
+  private attachToBody(): void {
+    const body = this.document?.body;
+    const host = this.elementRef.nativeElement;
+    if (!body || host.parentNode === body) return;
+
+    if (host.parentNode && !this.placeholderComment) {
+      this.placeholderComment = this.document.createComment('confirm-modal-portal');
+      host.parentNode.insertBefore(this.placeholderComment, host);
+    }
+    body.appendChild(host);
+  }
+
+  private restoreFromBody(): void {
+    if (!this.placeholderComment) return;
+    const parent = this.placeholderComment.parentNode;
+    const host = this.elementRef.nativeElement;
+    if (parent) {
+      parent.insertBefore(host, this.placeholderComment);
+    }
+    this.placeholderComment.remove();
+    this.placeholderComment = undefined;
   }
 }

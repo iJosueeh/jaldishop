@@ -88,8 +88,9 @@ export async function GET(request: NextRequest) {
     if (upstream.status === 403) {
       return NextResponse.json(
         {
-          code: 'FORBIDDEN',
-          message: 'Solo clientes autorizados pueden consultar las franjas de capacidad.',
+          ...data,
+          code: data.code || 'FORBIDDEN',
+          message: data.message || 'Solo clientes autorizados pueden consultar las franjas de capacidad.',
         },
         { status: 403 }
       );

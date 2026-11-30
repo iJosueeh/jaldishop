@@ -28,6 +28,7 @@ import {
 import { ProductService } from '../../../../core/services/product.service';
 import { StoreService } from '../../../../core/services/store.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { extractApiErrorMessage } from '../../../../core/utils/error.utils';
 import { MediaUploadService } from '../../../../core/services/media-upload.service';
 import { VariantInventoryCoordinatorService } from '../../../../core/services/variant-inventory-coordinator.service';
 import { forkJoin, map, of, switchMap } from 'rxjs';
@@ -618,11 +619,12 @@ export class ProductCreateDrawer {
       },
       error: (err) => {
         this.isLoading.set(false);
-        const msg =
-          err?.error?.message ||
-          err?.message ||
-          'Ocurrió un error al registrar el producto. Inténtalo nuevamente.';
-        this.errorMessage.set(msg);
+        const { summary, fieldErrors } = extractApiErrorMessage(
+          err,
+          'Ocurrió un error al registrar el producto. Inténtalo nuevamente.',
+        );
+        const firstFieldError = Object.values(fieldErrors)[0];
+        this.errorMessage.set(firstFieldError || summary);
       },
     });
   }

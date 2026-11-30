@@ -74,8 +74,12 @@ public class NominatimPhotonGeocodingClient implements GeocodingProvider {
             return nominatimResults;
         }
 
-        // 3. Fallback sin numeración de puerta si la dirección exacta no figura en OSM
-        String withoutNumbers = normalizedQuery.replaceAll("\\b\\d{1,6}\\b", "").replaceAll("\\s+", " ").trim();
+        // 3. Fallback sin numeración de puerta o kilómetro si la dirección exacta no figura en OSM
+        String withoutNumbers = normalizedQuery
+                .replaceAll("(?i)\\bkm\\.?\\s*\\d+(?:\\.\\d+)?\\b", "")
+                .replaceAll("\\b\\d{1,6}\\b", "")
+                .replaceAll("\\s+", " ")
+                .trim();
         if (withoutNumbers.length() >= 4 && !withoutNumbers.equals(normalizedQuery)) {
             String fallbackUrl = String.format(
                     Locale.US,
@@ -96,6 +100,22 @@ public class NominatimPhotonGeocodingClient implements GeocodingProvider {
                 latitude, longitude
         );
 
+        Optional<GeocodingResult> nominatimResult = reverseFromNominatim(url);
+        if (nominatimResult.isPresent()) {
+            return nominatimResult;
+        }
+
+        // Fallback a Photon reverse si Nominatim falla, hace timeout o no devuelve resultado
+        String photonReverseUrl = String.format(
+                Locale.US,
+                "https://photon.komoot.io/reverse?lat=%.6f&lon=%.6f&lang=es",
+                latitude, longitude
+        );
+        List<GeocodingResult> photonResults = fetchPhoton(photonReverseUrl);
+        return photonResults.isEmpty() ? Optional.empty() : Optional.of(photonResults.get(0));
+    }
+
+    private Optional<GeocodingResult> reverseFromNominatim(String url) {
         try {
             String body = executeNominatimGet(url);
             if (body == null || body.isBlank()) {
@@ -167,7 +187,7 @@ public class NominatimPhotonGeocodingClient implements GeocodingProvider {
                     state
             ));
         } catch (Exception ex) {
-            log.warn("Error en reverse geocoding Nominatim: {}", ex.getMessage());
+            log.warn("Error en reverse geocoding Nominatim (se intentará fallback Photon): {}", ex.getMessage());
             return Optional.empty();
         }
     }
@@ -276,7 +296,7 @@ public class NominatimPhotonGeocodingClient implements GeocodingProvider {
         }
     }
 
-    private String executeNominatimGet(String url) throws Exception {
+    protected String executeNominatimGet(String url) throws Exception {
         synchronized (nominatimLock) {
             long now = System.currentTimeMillis();
             long waitMs = NOMINATIM_MIN_INTERVAL_MS - (now - lastNominatimCallMs);
@@ -288,7 +308,7 @@ public class NominatimPhotonGeocodingClient implements GeocodingProvider {
         return executeGet(url);
     }
 
-    private String executeGet(String url) throws Exception {
+    protected String executeGet(String url) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(REQUEST_TIMEOUT)

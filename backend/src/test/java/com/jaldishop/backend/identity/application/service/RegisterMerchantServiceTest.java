@@ -69,7 +69,40 @@ class RegisterMerchantServiceTest {
     }
 
     @Test
-    @DisplayName("Registrar nuevo comerciante exitosamente creando usuario y tienda")
+    @DisplayName("Rechazar registro público directo sin verificación previa de correo")
+    void rejectPublicDirectRegistrationWithoutEmailVerification() {
+        RegisterMerchantCommand command = new RegisterMerchantCommand(
+                "nuevo@comercio.com",
+                "password123",
+                "Carlos",
+                "Mendoza",
+                "987654321",
+                "Pastelería Dulce",
+                "Repostería",
+                "987654321",
+                "Av. Principal 123",
+                null, null, null,
+                true,
+                true,
+                null, null, null,
+                "Carlos Mendoza", "RUC_10", "10456789019", "RUS", false, BigDecimal.ZERO, true
+        );
+
+        when(roleRepository.findByName(RoleName.MERCHANT)).thenReturn(Optional.of(merchantRole));
+        when(userRepository.findByEmail("nuevo@comercio.com")).thenReturn(Optional.empty());
+
+        BusinessRuleException exception = assertThrows(
+                BusinessRuleException.class,
+                () -> registerMerchantService.execute(command)
+        );
+
+        assertEquals("EMAIL_VERIFICATION_REQUIRED", exception.getCode());
+        verify(userRepository, never()).save(any(User.class));
+        verify(storeProvisioning, never()).provisionStore(any(StoreProvisioningData.class));
+    }
+
+    @Test
+    @DisplayName("Registrar nuevo comerciante vía bypass administrativo creando usuario y tienda")
     void registerNewMerchantSuccessfully() {
         RegisterMerchantCommand command = new RegisterMerchantCommand(
                 "nuevo@comercio.com",
@@ -95,7 +128,7 @@ class RegisterMerchantServiceTest {
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(jwtService.generateToken(any(), anySet(), eq(0L))).thenReturn("mocked-jwt-token");
 
-        AuthResult result = registerMerchantService.execute(command);
+        AuthResult result = registerMerchantService.execute(command, true);
 
         assertNotNull(result);
         assertEquals("mocked-jwt-token", result.token());
@@ -189,7 +222,7 @@ class RegisterMerchantServiceTest {
 
         ConflictException exception = assertThrows(
                 ConflictException.class,
-                () -> registerMerchantService.execute(command)
+                () -> registerMerchantService.execute(command, true)
         );
 
         assertEquals("MERCHANT_ALREADY_EXISTS", exception.getCode());
@@ -271,7 +304,7 @@ class RegisterMerchantServiceTest {
 
         ConflictException exception = assertThrows(
                 ConflictException.class,
-                () -> registerMerchantService.execute(command)
+                () -> registerMerchantService.execute(command, true)
         );
 
         assertEquals("STORE_SLUG_ALREADY_EXISTS", exception.getCode());
@@ -317,7 +350,7 @@ class RegisterMerchantServiceTest {
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(jwtService.generateToken(any(), anySet(), eq(0L))).thenReturn("mocked-jwt-token");
 
-        registerMerchantService.execute(command);
+        registerMerchantService.execute(command, true);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());

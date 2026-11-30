@@ -32,12 +32,33 @@ export interface RegisterMerchantRequest {
   sunatTermsAccepted: boolean;
 }
 
+export interface RegisterCustomerRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  phone?: string;
+}
+
+export interface VerifyEmailRequest {
+  token: string;
+}
+
+export interface ResendVerificationRequest {
+  email: string;
+}
+
+export interface ResendVerificationResponse {
+  message: string;
+}
+
 export interface AuthResult {
   token: string;
   userId: string;
   email: string;
   fullName: string;
   roles: string[];
+  emailVerified?: boolean;
 }
 
 export interface UserResponse {
@@ -48,6 +69,7 @@ export interface UserResponse {
   phone: string;
   status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
   createdAt?: string;
+  emailVerified?: boolean;
 }
 
 export interface ApiError {

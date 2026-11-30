@@ -117,6 +117,13 @@ public class RegisterMerchantService {
             // Se asignará contextualmente con el store_id generado dentro de createStoreService.execute(...).
             user = existingUser;
         } else {
+            if (!bypassRegistrationCheck) {
+                throw new BusinessRuleException(
+                        "EMAIL_VERIFICATION_REQUIRED",
+                        "Debes crear tu cuenta y verificar tu correo electrónico antes de registrar tu tienda."
+                );
+            }
+
             Role customerRole = roleRepository.findByName(RoleName.CUSTOMER)
                     .orElseThrow(() -> new ResourceNotFoundException("Rol CUSTOMER no encontrado."));
 
@@ -182,7 +189,8 @@ public class RegisterMerchantService {
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
-                roleName
+                roleName,
+                user.isEmailVerified()
         );
     }
 

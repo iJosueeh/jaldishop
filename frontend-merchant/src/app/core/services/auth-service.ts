@@ -8,8 +8,13 @@ import {
   ForgotPasswordRequest,
   ForgotPasswordResponse,
   LoginRequest,
+  RegisterCustomerRequest,
   RegisterMerchantRequest,
+  ResendVerificationRequest,
+  ResendVerificationResponse,
   ResetPasswordRequest,
+  UserResponse,
+  VerifyEmailRequest,
 } from '../models/auth.models';
 import { identity, MonoTypeOperatorFunction, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -41,8 +46,16 @@ export class AuthService {
   private readonly notificationService = inject(NotificationService);
   private readonly inventoryService = inject(InventoryService, { optional: true });
 
+  private readonly PENDING_VERIFICATION_EMAIL_KEY = 'jaldi_pending_verification_email';
+  private readonly PENDING_VERIFICATION_COOLDOWN_KEY = 'jaldi_pending_verification_cooldown_until';
+
   readonly token = signal<string | null>(this.tokenService.getToken());
   readonly currentUser = signal<AuthResult | null>(null);
+  readonly pendingVerificationEmail = signal<string | null>(
+    typeof sessionStorage !== 'undefined'
+      ? sessionStorage.getItem('jaldi_pending_verification_email')
+      : null,
+  );
 
   constructor() {
     this.invalidationBus?.userProfileMutated$
@@ -73,6 +86,10 @@ export class AuthService {
     this.userRoles().includes('ADMIN') || this.userRoles().includes('PLATFORM_ADMIN'),
   );
   readonly isDualRole = computed(() => this.isMerchant() && this.isAdmin());
+  readonly isEmailVerified = computed(() => {
+    const user = this.currentUser();
+    return user ? user.emailVerified !== false : true;
+  });
 
   login(credentials: LoginRequest): Observable<AuthResult> {
     return this.http.post<AuthResult>(`${environment.apiUrl}/auth/login`, credentials).pipe(
@@ -82,8 +99,67 @@ export class AuthService {
         this.tokenService.setToken(result.token);
         this.token.set(result.token);
         this.currentUser.set(result);
+        if (result.emailVerified !== false) {
+          this.clearPendingVerification();
+        }
       }),
     );
+  }
+
+  registerAccount(request: RegisterCustomerRequest): Observable<UserResponse> {
+    return this.http.post<UserResponse>(`${environment.apiUrl}/auth/register`, request);
+  }
+
+  verifyEmail(token: string): Observable<void> {
+    const payload: VerifyEmailRequest = { token };
+    return this.http.post<void>(`${environment.apiUrl}/auth/verify-email`, payload);
+  }
+
+  resendVerification(email: string): Observable<ResendVerificationResponse> {
+    const payload: ResendVerificationRequest = { email };
+    return this.http.post<ResendVerificationResponse>(
+      `${environment.apiUrl}/auth/resend-verification`,
+      payload,
+    );
+  }
+
+  setPendingVerificationEmail(email: string, cooldownSeconds = 60): void {
+    const normalized = email.trim().toLowerCase();
+    this.pendingVerificationEmail.set(normalized);
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(this.PENDING_VERIFICATION_EMAIL_KEY, normalized);
+    }
+    if (cooldownSeconds > 0) {
+      this.setPendingVerificationCooldown(cooldownSeconds);
+    }
+  }
+
+  getPendingVerificationEmail(): string | null {
+    return this.pendingVerificationEmail();
+  }
+
+  setPendingVerificationCooldown(seconds = 60): void {
+    if (typeof sessionStorage === 'undefined') return;
+    const until = Date.now() + seconds * 1000;
+    sessionStorage.setItem(this.PENDING_VERIFICATION_COOLDOWN_KEY, String(until));
+  }
+
+  getPendingVerificationCooldownRemaining(): number {
+    if (typeof sessionStorage === 'undefined') return 0;
+    const raw = sessionStorage.getItem(this.PENDING_VERIFICATION_COOLDOWN_KEY);
+    if (!raw) return 0;
+    const until = Number(raw);
+    if (!Number.isFinite(until)) return 0;
+    const remaining = Math.ceil((until - Date.now()) / 1000);
+    return remaining > 0 ? remaining : 0;
+  }
+
+  clearPendingVerification(): void {
+    this.pendingVerificationEmail.set(null);
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(this.PENDING_VERIFICATION_EMAIL_KEY);
+      sessionStorage.removeItem(this.PENDING_VERIFICATION_COOLDOWN_KEY);
+    }
   }
 
   refreshToken(): Observable<AuthResult> {
@@ -124,6 +200,7 @@ export class AuthService {
     this.tokenService.removeToken();
     this.token.set(null);
     this.currentUser.set(null);
+    this.clearPendingVerification();
 
     this.capacityService.clearCache();
     this.storeService.clearStore();

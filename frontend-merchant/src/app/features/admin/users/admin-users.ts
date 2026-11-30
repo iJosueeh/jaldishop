@@ -10,6 +10,8 @@ import { UserStatusModal } from './components/user-status-modal/user-status-moda
 import { UserRoleModal } from './components/user-role-modal/user-role-modal';
 import { InviteAdminModal } from './components/invite-admin-modal/invite-admin-modal';
 import { Pagination } from '../../../shared/components/pagination/pagination';
+import { ToastService } from '../../../core/services/toast.service';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 
 @Component({
   imports: [
@@ -28,6 +30,7 @@ import { Pagination } from '../../../shared/components/pagination/pagination';
 })
 export class AdminUsers implements OnInit {
   readonly adminService = inject(AdminService);
+  private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly selectedUserSnapshot = signal<AdminUserSummary | null>(null);
@@ -160,7 +163,10 @@ export class AdminUsers implements OnInit {
             this.selectedUserSnapshot.set(updatedUser);
           }
         },
-        error: () => this.onCloseRoleModal(),
+        error: (err) => {
+          this.onCloseRoleModal();
+          this.toastService.error(extractApiErrorMessage(err, 'No se pudo actualizar el rol del usuario.').summary);
+        },
       });
   }
 
@@ -178,7 +184,10 @@ export class AdminUsers implements OnInit {
           this.selectedUserSnapshot.set(updatedUser);
         }
       },
-      error: () => this.onCloseModal(),
+      error: (err) => {
+        this.onCloseModal();
+        this.toastService.error(extractApiErrorMessage(err, 'No se pudo actualizar el estado del usuario.').summary);
+      },
     });
   }
 }

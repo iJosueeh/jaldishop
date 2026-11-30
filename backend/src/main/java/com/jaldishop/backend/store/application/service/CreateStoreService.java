@@ -6,8 +6,11 @@ import com.jaldishop.backend.store.domain.repository.StoreCategoryRepository;
 
 import com.jaldishop.backend.identity.application.port.PlatformSettingsProvider;
 import com.jaldishop.backend.identity.domain.model.PlatformSettings;
+import com.jaldishop.backend.identity.domain.model.User;
 import com.jaldishop.backend.identity.domain.repository.UserRepository;
+import com.jaldishop.backend.shared.exception.BusinessRuleException;
 import com.jaldishop.backend.shared.exception.ConflictException;
+import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
 import com.jaldishop.backend.store.domain.enums.StoreStatus;
 import com.jaldishop.backend.store.domain.model.Store;
 import com.jaldishop.backend.store.domain.model.StoreTaxProfile;
@@ -41,6 +44,15 @@ public class CreateStoreService {
     }
 
     public Store execute(CreateStoreCommand command) {
+        User owner = userRepository.findById(command.ownerUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado."));
+        if (!owner.isEmailVerified()) {
+            throw new BusinessRuleException(
+                    "EMAIL_NOT_VERIFIED",
+                    "Debes verificar tu correo electrónico antes de crear tu tienda."
+            );
+        }
+
         if (storeRepository.existsByOwnerUserId(command.ownerUserId())) {
             throw new ConflictException("MERCHANT_ALREADY_HAS_STORE", "El comerciante ya tiene una tienda registrada.");
         }

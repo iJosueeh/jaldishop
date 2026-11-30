@@ -63,7 +63,7 @@ public class ResendVerificationEmailService {
         try {
             executor.execute(() -> {
                 try {
-                    issue(normalized);
+                    issue(normalized, command.origin());
                 } catch (RuntimeException failure) {
                     // Providers may embed mail bodies or tokens in exceptions.
                     log.warn("No se pudo procesar una solicitud de reenvío de verificación de correo.");
@@ -74,7 +74,7 @@ public class ResendVerificationEmailService {
         }
     }
 
-    private void issue(String email) {
+    private void issue(String email, String origin) {
         String token = tokens.generate();
         Instant now = clock.instant();
         Instant expiresAt = now.plus(TOKEN_TTL);
@@ -98,7 +98,11 @@ public class ResendVerificationEmailService {
         });
 
         if (recipient != null) {
-            mail.sendVerification(recipient.email(), recipient.firstName(), token, expiresAt);
+            if (origin != null && !origin.isBlank()) {
+                mail.sendVerification(recipient.email(), recipient.firstName(), token, expiresAt, origin);
+            } else {
+                mail.sendVerification(recipient.email(), recipient.firstName(), token, expiresAt);
+            }
         }
     }
 }

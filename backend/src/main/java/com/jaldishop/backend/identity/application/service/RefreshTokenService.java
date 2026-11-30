@@ -44,7 +44,8 @@ public class RefreshTokenService {
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
-                roleNames
+                roleNames,
+                user.isEmailVerified()
         );
     }
 }

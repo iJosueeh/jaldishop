@@ -5,11 +5,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 @Service()
 export class ErrorHandlerService {
   normalize(error: unknown): NormalizedApiError {
+    if (this.isNormalizedApiError(error)) {
+      return error;
+    }
+
     if (!(error instanceof HttpErrorResponse)) {
       return {
         status: 0,
         code: 'UNKNOWN_ERROR',
-        message: 'Ocurrio un error inesperado. Inténtalo nuevamente.',
+        message: 'Ocurrió un error inesperado. Inténtalo nuevamente.',
         fieldErrors: {},
         timestamp: new Date(),
       };
@@ -30,21 +34,46 @@ export class ErrorHandlerService {
     return {
       status: error.status,
       code: apiError?.code ?? this.getDefaultCodeForStatus(error.status),
-      message: apiError?.message ?? this.getDefaultMessageForStatus(error.status),
+      message: apiError?.message || this.getDefaultMessageForStatus(error.status),
       fieldErrors: apiError?.errors ?? {},
       metadata: apiError?.metadata,
       timestamp: new Date(),
     };
   }
 
+  private isNormalizedApiError(error: unknown): error is NormalizedApiError {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'status' in error &&
+      typeof (error as NormalizedApiError).status === 'number' &&
+      'code' in error &&
+      typeof (error as NormalizedApiError).code === 'string' &&
+      'message' in error &&
+      typeof (error as NormalizedApiError).message === 'string' &&
+      'fieldErrors' in error &&
+      typeof (error as NormalizedApiError).fieldErrors === 'object'
+    );
+  }
+
   private extractApiError(error: HttpErrorResponse): ApiError | null {
+    let payload: unknown = error.error;
+    if (typeof error.error === 'string') {
+      const raw = error.error.trim();
+      if (!raw) return null;
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        return { message: raw };
+      }
+    }
+
     if (
-      error.error &&
-      typeof error.error === 'object' &&
-      'code' in error.error &&
-      'message' in error.error
+      payload &&
+      typeof payload === 'object' &&
+      ('message' in payload || 'code' in payload || 'errors' in payload)
     ) {
-      return error.error as ApiError;
+      return payload as ApiError;
     }
     return null;
   }

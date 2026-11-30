@@ -94,6 +94,10 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
     fixture.detectChanges();
   });
 
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
   it('debe crearse e iniciar en el paso 1', () => {
     expect(component).toBeTruthy();
     expect(component.currentStep()).toBe(1);
@@ -101,23 +105,96 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
     expect(component.errorMessage()).toBeNull();
   });
 
-  it('debe avanzar al paso 2 cuando se completa el paso 1', () => {
+  it('debe llamar a registerAccount en paso 1 y avanzar a verify-email sin permitir paso 2 directo', () => {
+    const registerAccountSpy = vi.spyOn(authService, 'registerAccount').mockReturnValue(
+      of({
+        id: 'user-1',
+        email: mockStep1.email,
+        firstName: mockStep1.firstName,
+        lastName: mockStep1.lastName,
+        phone: '',
+        status: 'ACTIVE',
+        emailVerified: false,
+      }),
+    );
+
     component.onStep1Submit(mockStep1);
 
-    expect(component.step1Data()).toEqual(mockStep1);
-    expect(component.currentStep()).toBe(2);
-    expect(component.errorMessage()).toBeNull();
+    expect(registerAccountSpy).toHaveBeenCalledWith({
+      email: mockStep1.email,
+      password: mockStep1.password,
+      firstName: mockStep1.firstName,
+      lastName: mockStep1.lastName,
+    });
+    expect(component.currentStep()).toBe('verify-email');
+    expect(component.pendingVerificationEmail()).toBe(mockStep1.email);
   });
 
-  it('debe regresar al paso 1 desde el paso 2 con onStep2Back', () => {
+  it('debe avanzar directo a paso 2 si el correo ya existe y ya está verificado (409 + login OK)', () => {
+    vi.spyOn(authService, 'registerAccount').mockReturnValue(
+      throwError(() => ({ status: 409, code: 'EMAIL_ALREADY_EXISTS' })),
+    );
+    vi.spyOn(authService, 'login').mockReturnValue(
+      of({
+        ...mockAuthResult,
+        roles: ['CUSTOMER'],
+        emailVerified: true,
+      }),
+    );
+
     component.onStep1Submit(mockStep1);
+
+    expect(component.isExistingUser()).toBe(true);
+    expect(component.currentStep()).toBe(2);
+  });
+
+  it('debe caer en verify-email si recarga la página con verificación pendiente en sessionStorage', () => {
+    authService.setPendingVerificationEmail('pendiente@jaldishop.com', 45);
+
+    component.ngOnInit();
+
+    expect(component.currentStep()).toBe('verify-email');
+    expect(component.pendingVerificationEmail()).toBe('pendiente@jaldishop.com');
+  });
+
+  it('debe regresar al paso 1 al cambiar correo desde verify-email', () => {
+    component.pendingVerificationEmail.set(mockStep1.email);
+    component.currentStep.set('verify-email');
+
+    component.onChangeEmailFromVerify();
+
+    expect(component.currentStep()).toBe(1);
+    expect(component.pendingVerificationEmail()).toBeNull();
+  });
+
+  it('debe avanzar a paso 2 tras verificar correo con onCheckVerification', () => {
+    component.step1Data.set(mockStep1);
+    component.pendingVerificationEmail.set(mockStep1.email);
+    component.currentStep.set('verify-email');
+    vi.spyOn(authService, 'login').mockReturnValue(
+      of({
+        ...mockAuthResult,
+        roles: ['CUSTOMER'],
+        emailVerified: true,
+      }),
+    );
+
+    component.onCheckVerification({});
+
+    expect(component.isExistingUser()).toBe(true);
+    expect(component.currentStep()).toBe(2);
+  });
+
+  it('debe regresar al paso 1 desde el paso 2 con onStep2Back cuando no es usuario existente', () => {
+    component.step1Data.set(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Back();
 
     expect(component.currentStep()).toBe(1);
   });
 
   it('debe avanzar al paso 3 cuando se completa el paso 2', () => {
-    component.onStep1Submit(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Submit(mockStep2);
 
     expect(component.step2Data()).toEqual(mockStep2);
@@ -125,7 +202,7 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
   });
 
   it('debe regresar al paso 2 desde el paso 3 con onStep3Back', () => {
-    component.onStep1Submit(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Submit(mockStep2);
     component.onStep3Back();
 
@@ -133,7 +210,7 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
   });
 
   it('debe avanzar al paso 4 cuando se completa el paso 3', () => {
-    component.onStep1Submit(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Submit(mockStep2);
     component.onStep3Submit(mockStep3);
 
@@ -142,7 +219,7 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
   });
 
   it('debe asignar datos por defecto y avanzar a paso 4 si se omite el paso 3', () => {
-    component.onStep1Submit(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Submit(mockStep2);
     component.onStep3Skip();
 
@@ -151,7 +228,7 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
   });
 
   it('debe regresar al paso 3 desde el paso 4 con onStep4Back', () => {
-    component.onStep1Submit(mockStep1);
+    component.currentStep.set(2);
     component.onStep2Submit(mockStep2);
     component.onStep3Submit(mockStep3);
     component.onStep4Back();
@@ -165,8 +242,8 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
       expect(component.currentStep()).toBe(1);
     });
 
-    it('debe construir el payload correcto con ubicación y multimedia, llamar a registerMerchant y navegar a /login', () => {
-      component.onStep1Submit(mockStep1);
+    it('debe construir el payload correcto con ubicación y multimedia, llamar a registerMerchant y navegar a /dashboard', () => {
+      component.step1Data.set(mockStep1);
       component.onStep2Submit(mockStep2);
       component.onStep3Submit(mockStep3);
 
@@ -209,7 +286,7 @@ describe('Register (Componente Principal del Flujo de Registro en 4 Pasos)', () 
     });
 
     it('debe capturar el mensaje de error del backend y desactivar isLoading si la petición falla', () => {
-      component.onStep1Submit(mockStep1);
+      component.step1Data.set(mockStep1);
       component.onStep2Submit(mockStep2);
       component.onStep3Submit(mockStep3);
 

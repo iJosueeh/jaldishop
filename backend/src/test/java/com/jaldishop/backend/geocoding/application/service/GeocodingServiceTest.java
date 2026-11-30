@@ -36,6 +36,10 @@ class GeocodingServiceTest {
                 .isEqualTo("Avenida Larco 1234, Miraflores");
         assertThat(service.normalizeQuery("Jr.Junin 100"))
                 .isEqualTo("Jirón Junin 100");
+        assertThat(service.normalizeQuery("C.Coronel Alfonso Ugarte 521\nVilla María del Triunfo 15818"))
+                .isEqualTo("Calle Coronel Alfonso Ugarte 521 Villa María del Triunfo");
+        assertThat(service.normalizeQuery("Panamericana Sur km 16, Villa EL Salvador 15842"))
+                .isEqualTo("Panamericana Sur km 16, Villa EL Salvador");
     }
 
     @Test

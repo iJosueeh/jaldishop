@@ -21,6 +21,8 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
     private final RestClient provider;
     private final String from;
     private final URI verifyBaseUri;
+    private final URI merchantVerifyBaseUri;
+    private final Set<String> allowedHosts;
 
     public ConfiguredEmailVerificationMail(Environment env) {
         this.mode = env.getProperty("app.password-reset.mail.mode", "disabled");
@@ -30,9 +32,11 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
         MailDeliverySupport.validateMailMode(mode, env, "Modo de correo de verificación inválido.");
 
         String rawUrlBase = env.getProperty("app.email-verification.mail.verify-url-base", "");
-        Set<String> allowedHosts = MailDeliverySupport.parseAllowedHosts(
+        String rawMerchantUrlBase = env.getProperty("app.email-verification.mail.merchant-verify-url-base", "");
+        Set<String> parsedAllowedHosts = MailDeliverySupport.parseAllowedHosts(
                 env.getProperty("app.password-reset.mail.allowed-hosts", "")
         );
+        this.allowedHosts = parsedAllowedHosts;
 
         if ("resend".equals(mode)) {
             if (!env.getProperty("app.password-reset.mail.real-delivery-enabled", Boolean.class, false)) {
@@ -45,18 +49,28 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
             if (rawUrlBase.isBlank()) {
                 throw new IllegalStateException("Falta configuración de URL de verificación: app.email-verification.mail.verify-url-base");
             }
-            if (allowedHosts.isEmpty()) {
+            if (parsedAllowedHosts.isEmpty()) {
                 throw new IllegalStateException("La entrega real de correo requiere una lista explícita de hosts autorizados.");
             }
             this.verifyBaseUri = MailDeliverySupport.validateCallbackUrl(
-                    rawUrlBase, "/verify-email", true, allowedHosts, "verificación"
+                    rawUrlBase, "/verify-email", true, parsedAllowedHosts, "verificación"
             );
+            this.merchantVerifyBaseUri = rawMerchantUrlBase.isBlank()
+                    ? this.verifyBaseUri
+                    : MailDeliverySupport.validateCallbackUrl(
+                            rawMerchantUrlBase, "/auth/verify-email", true, parsedAllowedHosts, "verificación"
+                    );
             this.provider = MailDeliverySupport.createResendClient(apiKey);
         } else {
             this.verifyBaseUri = rawUrlBase.isBlank()
                     ? URI.create("http://localhost:3000/verify-email")
                     : MailDeliverySupport.validateCallbackUrl(
-                            rawUrlBase, "/verify-email", false, allowedHosts, "verificación"
+                            rawUrlBase, "/verify-email", false, parsedAllowedHosts, "verificación"
+                    );
+            this.merchantVerifyBaseUri = rawMerchantUrlBase.isBlank()
+                    ? URI.create("http://localhost:4200/auth/verify-email")
+                    : MailDeliverySupport.validateCallbackUrl(
+                            rawMerchantUrlBase, "/auth/verify-email", false, parsedAllowedHosts, "verificación"
                     );
             this.provider = null;
         }
@@ -72,6 +86,11 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
 
     @Override
     public void sendVerification(String recipientEmail, String recipientName, String token, Instant expiresAt) {
+        sendVerification(recipientEmail, recipientName, token, expiresAt, null);
+    }
+
+    @Override
+    public void sendVerification(String recipientEmail, String recipientName, String token, Instant expiresAt, String origin) {
         if ("disabled".equals(mode)) {
             return;
         }
@@ -79,7 +98,8 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
             throw new IllegalArgumentException("Destinatario inválido.");
         }
 
-        URI verifyUri = UriComponentsBuilder.fromUri(verifyBaseUri)
+        URI selectedBaseUri = resolveBaseUri(origin);
+        URI verifyUri = UriComponentsBuilder.fromUri(selectedBaseUri)
                 .replaceQueryParam("token", token)
                 .build(true)
                 .toUri();
@@ -104,6 +124,49 @@ public class ConfiguredEmailVerificationMail implements EmailVerificationMail {
                 "El proveedor no aceptó el correo de verificación.",
                 "No se pudo enviar el correo de verificación."
         );
+    }
+
+    URI resolveBaseUri(String origin) {
+        if (origin == null || origin.isBlank()) {
+            return verifyBaseUri;
+        }
+        URI originUri;
+        try {
+            originUri = URI.create(origin.trim());
+        } catch (IllegalArgumentException ex) {
+            return verifyBaseUri;
+        }
+        String host = originUri.getHost();
+        if (host == null || host.isBlank()) {
+            return verifyBaseUri;
+        }
+        if ("resend".equals(mode) && !MailDeliverySupport.isHostAuthorized(host.toLowerCase(java.util.Locale.ROOT), allowedHosts)) {
+            return verifyBaseUri;
+        }
+        if (isSameOrigin(originUri, merchantVerifyBaseUri)) {
+            return merchantVerifyBaseUri;
+        }
+        return verifyBaseUri;
+    }
+
+    private static boolean isSameOrigin(URI a, URI b) {
+        if (a == null || b == null || a.getHost() == null || b.getHost() == null) {
+            return false;
+        }
+        if (!a.getHost().equalsIgnoreCase(b.getHost())) {
+            return false;
+        }
+        if (a.getScheme() != null && b.getScheme() != null && !a.getScheme().equalsIgnoreCase(b.getScheme())) {
+            return false;
+        }
+        return effectivePort(a) == effectivePort(b);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     private String buildPlainText(String name, String verifyLink, Instant expiresAt) {

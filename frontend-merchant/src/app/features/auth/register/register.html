@@ -13,6 +13,25 @@
       />
     }
 
+    @if (currentStep() == 'verify-email') {
+      <app-register-brand-panel
+        class="hidden lg:flex lg:w-1/2 h-full flex-col"
+      ></app-register-brand-panel>
+      <app-register-verify-email
+        class="flex flex-col w-full lg:w-1/2 h-full"
+        [email]="pendingVerificationEmail() || step1Data()?.email || ''"
+        [hasPasswordInMemory]="!!step1Data()?.password"
+        [isLoading]="isLoading()"
+        [isResending]="isResendingVerification()"
+        [errorMessage]="errorMessage()"
+        [infoMessage]="verifyInfoMessage()"
+        [cooldownSeconds]="verifyCooldown()"
+        (checkVerification)="onCheckVerification($event)"
+        (resendEmail)="onResendVerificationEmail()"
+        (changeEmail)="onChangeEmailFromVerify()"
+      />
+    }
+
     @if (currentStep() == 2) {
       <app-register-step2-brand
         class="hidden lg:flex lg:w-1/2 h-full flex-col"

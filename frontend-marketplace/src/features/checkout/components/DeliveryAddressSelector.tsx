@@ -555,11 +555,15 @@ export function DeliveryAddressSelector({
                     setLocationSource(loc.source);
                     const geo = loc.geocodingResult;
                     if (!geo) return;
-                    const street = geo.road
-                      ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
-                      : geo.displayName.split(',')[0]?.trim();
-                    if (street && !addressLine.trim()) {
-                      setAddressLine(street);
+                    const isCoarseGps =
+                      loc.source === 'GPS' && loc.accuracyMeters != null && loc.accuracyMeters > 150;
+                    if (!isCoarseGps) {
+                      const street = geo.road
+                        ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
+                        : geo.displayName.split(',')[0]?.trim();
+                      if (street && !addressLine.trim()) {
+                        setAddressLine(street);
+                      }
                     }
                     if (!ubigeoCode) {
                       const match = matchUbigeoFromGeocoding(geo);
@@ -657,6 +661,7 @@ export function DeliveryAddressSelector({
                 <input
                   id="chk-address-line"
                   type="text"
+                  autoComplete="street-address"
                   value={addressLine}
                   onChange={(e) => setAddressLine(e.target.value)}
                   placeholder="Ej. Jr. Huancavelica 340, Dpto 201"

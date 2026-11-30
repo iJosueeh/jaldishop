@@ -8,7 +8,7 @@ export async function GET() {
       headers: {
         Accept: 'application/json',
       },
-      cache: 'no-store',
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(4000),
     });
 
@@ -20,7 +20,7 @@ export async function GET() {
     return NextResponse.json(data, {
       status: 200,
       headers: {
-        'Cache-Control': 'no-store',
+        'Cache-Control': 'public, max-age=0, s-maxage=30, stale-while-revalidate=60',
       },
     });
   } catch {

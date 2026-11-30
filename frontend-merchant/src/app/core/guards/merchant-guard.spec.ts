@@ -8,6 +8,7 @@ describe('merchantGuard', () => {
     isMerchant: ReturnType<typeof vi.fn>;
     isAdmin: ReturnType<typeof vi.fn>;
     isAuthenticated: ReturnType<typeof vi.fn>;
+    isEmailVerified: ReturnType<typeof vi.fn>;
   };
   let routerMock: {
     createUrlTree: ReturnType<typeof vi.fn>;
@@ -18,6 +19,7 @@ describe('merchantGuard', () => {
       isMerchant: vi.fn(),
       isAdmin: vi.fn(),
       isAuthenticated: vi.fn(),
+      isEmailVerified: vi.fn().mockReturnValue(true),
     };
     routerMock = {
       createUrlTree: vi.fn(),
@@ -72,6 +74,19 @@ describe('merchantGuard', () => {
     expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/register'], {
       queryParams: { flow: 'open-store' },
     });
+    expect(result).toBe(mockUrlTree);
+  });
+
+  it('redirige a /register si el usuario autenticado no tiene el correo verificado', () => {
+    authServiceMock.isAuthenticated.mockReturnValue(true);
+    authServiceMock.isEmailVerified.mockReturnValue(false);
+    authServiceMock.isMerchant.mockReturnValue(true);
+    const mockUrlTree = {} as UrlTree;
+    routerMock.createUrlTree.mockReturnValue(mockUrlTree);
+
+    const result = TestBed.runInInjectionContext(() => merchantGuard({} as any, {} as any));
+
+    expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/register']);
     expect(result).toBe(mockUrlTree);
   });
 

@@ -32,6 +32,15 @@ interface AddressMapPickerProps {
 
 const DEFAULT_LIMA_LAT = -12.046374;
 const DEFAULT_LIMA_LNG = -77.042793;
+const COARSE_GPS_THRESHOLD_METERS = 150;
+const SKIP_REVERSE_GPS_THRESHOLD_METERS = 500;
+
+function resolveZoomForAccuracy(acc: number | null): number {
+  if (acc == null) return 16;
+  if (acc <= COARSE_GPS_THRESHOLD_METERS) return 17;
+  if (acc <= SKIP_REVERSE_GPS_THRESHOLD_METERS) return 15;
+  return 14;
+}
 
 export function AddressMapPicker({
   latitude,
@@ -46,6 +55,10 @@ export function AddressMapPicker({
   const mapRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const markerRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const accuracyCircleRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const leafletRef = useRef<any>(null);
   const reverseAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const autoCenteredHintRef = useRef<string | null>(null);
@@ -58,7 +71,35 @@ export function AddressMapPicker({
   const [showDropdown, setShowDropdown] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  const { isLocating, error: geoError, getCurrentPosition, clearError } = useGeolocation();
+  const {
+    isLocating,
+    error: geoError,
+    getCurrentPosition,
+    cancelLocation,
+    clearError,
+  } = useGeolocation();
+
+  const updateAccuracyCircle = useCallback(
+    (lat: number | null, lng: number | null, acc: number | null) => {
+      if (!mapRef.current || !leafletRef.current) return;
+      if (accuracyCircleRef.current) {
+        mapRef.current.removeLayer(accuracyCircleRef.current);
+        accuracyCircleRef.current = null;
+      }
+      if (lat != null && lng != null && acc != null && acc > 30) {
+        accuracyCircleRef.current = leafletRef.current
+          .circle([lat, lng], {
+            radius: acc,
+            color: '#0284c7',
+            fillColor: '#0284c7',
+            fillOpacity: 0.12,
+            weight: 1.5,
+          })
+          .addTo(mapRef.current);
+      }
+    },
+    []
+  );
 
   const hasPinnedCoords =
     typeof latitude === 'number' &&
@@ -80,10 +121,18 @@ export function AddressMapPicker({
         geocodingResult: undefined,
       });
 
+      // Si el GPS es muy impreciso (> 500 m), evitar reverse geocoding para no consultar Nominatim ni sugerir otra calle
+      if (source === 'GPS' && acc != null && acc > SKIP_REVERSE_GPS_THRESHOLD_METERS) {
+        return;
+      }
+
       try {
         const res = await geocodingService.reverse(lat, lng, controller.signal);
         if (!controller.signal.aborted && res) {
-          setSearchQuery(res.displayName);
+          const isCoarseGps = source === 'GPS' && acc != null && acc > COARSE_GPS_THRESHOLD_METERS;
+          if (!isCoarseGps) {
+            setSearchQuery(res.displayName);
+          }
           onLocationChangeRef.current({
             latitude: lat,
             longitude: lng,
@@ -154,21 +203,26 @@ export function AddressMapPicker({
       }).addTo(mapInstance);
 
       marker.on('dragend', () => {
+        cancelLocation();
         const pos = marker.getLatLng();
         const fixedLat = Number(pos.lat.toFixed(6));
         const fixedLng = Number(pos.lng.toFixed(6));
         setShowDropdown(false);
+        updateAccuracyCircle(null, null, null);
         triggerReverse(fixedLat, fixedLng, 'MAP_PIN', null);
       });
 
       mapInstance.on('click', (e: { latlng: { lat: number; lng: number } }) => {
+        cancelLocation();
         const fixedLat = Number(e.latlng.lat.toFixed(6));
         const fixedLng = Number(e.latlng.lng.toFixed(6));
         marker.setLatLng([fixedLat, fixedLng]);
         setShowDropdown(false);
+        updateAccuracyCircle(null, null, null);
         triggerReverse(fixedLat, fixedLng, 'MAP_PIN', null);
       });
 
+      leafletRef.current = L;
       mapRef.current = mapInstance;
       markerRef.current = marker;
 
@@ -284,23 +338,60 @@ export function AddressMapPicker({
       setShowDropdown(false);
       if (mapRef.current && markerRef.current) {
         markerRef.current.setLatLng([pos.latitude, pos.longitude]);
-        mapRef.current.flyTo([pos.latitude, pos.longitude], 17, { duration: 0.7 });
+        mapRef.current.flyTo(
+          [pos.latitude, pos.longitude],
+          resolveZoomForAccuracy(pos.accuracyMeters),
+          { duration: 0.7 }
+        );
+        updateAccuracyCircle(pos.latitude, pos.longitude, pos.accuracyMeters);
       }
       await triggerReverse(pos.latitude, pos.longitude, 'GPS', pos.accuracyMeters);
+
+      // Si el GPS es por IP (>1500 m) y ya hay dirección/distrito escrito, centrar usando esa búsqueda
+      const hint = initialSearchHint?.trim();
+      if (
+        pos.accuracyMeters != null &&
+        pos.accuracyMeters > 1500 &&
+        hint &&
+        hint.length >= 4
+      ) {
+        try {
+          const found = await geocodingService.search(hint, pos.latitude, pos.longitude);
+          if (found.length > 0 && mapRef.current && markerRef.current) {
+            const first = found[0];
+            const fixedLat = Number(first.latitude.toFixed(6));
+            const fixedLng = Number(first.longitude.toFixed(6));
+            markerRef.current.setLatLng([fixedLat, fixedLng]);
+            mapRef.current.flyTo([fixedLat, fixedLng], 16, { duration: 0.6 });
+            updateAccuracyCircle(null, null, null);
+            onLocationChangeRef.current({
+              latitude: fixedLat,
+              longitude: fixedLng,
+              accuracyMeters: null,
+              source: 'GEOCODING_SEARCH',
+              geocodingResult: first,
+            });
+          }
+        } catch {
+          // Mantener posición aproximada si falla la búsqueda por hint
+        }
+      }
     } catch {
       // Error expuesto por geoError
     }
   };
 
   const handleSelectResult = (item: GeocodingResult) => {
+    cancelLocation();
     const fixedLat = Number(item.latitude.toFixed(6));
     const fixedLng = Number(item.longitude.toFixed(6));
     setSearchQuery(item.displayName);
     setShowDropdown(false);
+    updateAccuracyCircle(null, null, null);
 
     if (mapRef.current && markerRef.current) {
       markerRef.current.setLatLng([fixedLat, fixedLng]);
-      mapRef.current.flyTo([fixedLat, fixedLng], 16, { duration: 0.6 });
+      mapRef.current.flyTo([fixedLat, fixedLng], 17, { duration: 0.6 });
     }
 
     onLocationChangeRef.current({
@@ -310,6 +401,13 @@ export function AddressMapPicker({
       source: 'GEOCODING_SEARCH',
       geocodingResult: item,
     });
+  };
+
+  const handleSearchTypedAddress = () => {
+    const hint = initialSearchHint?.trim();
+    if (!hint || hint.length < 3) return;
+    setSearchQuery(hint);
+    setShowDropdown(true);
   };
 
   return (
@@ -355,6 +453,10 @@ export function AddressMapPicker({
           <Search className="w-4 h-4 text-stone-400 shrink-0" />
           <input
             type="text"
+            role="combobox"
+            aria-expanded={showDropdown && results.length > 0}
+            aria-controls="marketplace-map-results"
+            autoComplete="off"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -394,6 +496,7 @@ export function AddressMapPicker({
 
         {showDropdown && (results.length > 0 || !isSearching) && (
           <div
+            id="marketplace-map-results"
             role="listbox"
             className="absolute left-0 right-0 mt-1 z-[600] max-h-48 overflow-y-auto rounded-xl bg-white border border-stone-200 shadow-xl divide-y divide-stone-100"
           >
@@ -446,10 +549,24 @@ export function AddressMapPicker({
           </span>
         )}
 
-        {typeof accuracyMeters === 'number' && accuracyMeters > 150 && (
-          <span className="text-amber-700 font-medium">
-            Precisión aproximada; ajusta el pin si es necesario.
-          </span>
+        {typeof accuracyMeters === 'number' && accuracyMeters > COARSE_GPS_THRESHOLD_METERS && (
+          <div
+            aria-live="polite"
+            className="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-medium"
+          >
+            <span>
+              Ubicación aproximada (±{accuracyMeters} m, por Wi-Fi/IP). Busca tu calle arriba o arrastra el pin.
+            </span>
+            {initialSearchHint && initialSearchHint.trim().length >= 3 && (
+              <button
+                type="button"
+                onClick={handleSearchTypedAddress}
+                className="underline font-bold text-amber-950 hover:text-[#005141] cursor-pointer shrink-0"
+              >
+                Ubicar según mi dirección
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

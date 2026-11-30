@@ -111,7 +111,10 @@ public class GeocodingService {
                 .replaceAll("(?i)\\bUrb\\.\\s*", "Urbanización ")
                 .replaceAll("(?i)\\bVMT\\b", "Villa María del Triunfo")
                 .replaceAll("(?i)\\bSJM\\b", "San Juan de Miraflores")
-                .replaceAll("(?i)\\bSJL\\b", "San Juan de Lurigancho");
+                .replaceAll("(?i)\\bSJL\\b", "San Juan de Lurigancho")
+                .replaceAll("(?i)\\bVES\\b", "Villa El Salvador")
+                // Códigos postales peruanos (5-6 dígitos) suelen romper coincidencias en OSM/Photon
+                .replaceAll("(?i)(?<!(?:nro|num|#|km|mz|lt)\\s?)\\b\\d{5,6}\\b", "");
 
         return clean.replaceAll("\\s+", " ").trim();
     }

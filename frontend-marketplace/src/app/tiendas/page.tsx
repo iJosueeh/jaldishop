@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Store } from 'lucide-react';
 import { Container } from '@/shared/components/ui/Container';
 import { Footer } from '@/shared/components/layout/Footer';
+import { FocusRefreshOnReturn } from '@/shared/components/FocusRefreshOnReturn';
 import { storeService } from '@/features/storefront/services/storeService';
 import { StoresCatalogView } from '@/features/storefront/components/StoresCatalogView';
 
@@ -52,6 +53,7 @@ export default async function TiendasPage() {
       </main>
 
       <Footer />
+      <FocusRefreshOnReturn />
     </div>
   );
 }

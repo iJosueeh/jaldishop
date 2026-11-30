@@ -20,6 +20,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -63,13 +64,17 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserResponse> register(
+            @Valid @RequestBody RegisterRequest request,
+            @RequestHeader(value = "Origin", required = false) String origin
+    ) {
         RegisterCustomerCommand command = new RegisterCustomerCommand(
                 request.email(),
                 request.password(),
                 request.firstName(),
                 request.lastName(),
-                request.phone()
+                request.phone(),
+                origin
         );
 
         User user = registerCustomerService.execute(command);
@@ -94,8 +99,11 @@ public class AuthController {
     }
 
     @PostMapping("/resend-verification")
-    public ResponseEntity<Map<String, String>> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
-        resendVerificationEmailService.execute(new ResendVerificationCommand(request.email()));
+    public ResponseEntity<Map<String, String>> resendVerification(
+            @Valid @RequestBody ResendVerificationRequest request,
+            @RequestHeader(value = "Origin", required = false) String origin
+    ) {
+        resendVerificationEmailService.execute(new ResendVerificationCommand(request.email(), origin));
         return ResponseEntity.accepted()
                 .header("Cache-Control", "no-store")
                 .body(Map.of(

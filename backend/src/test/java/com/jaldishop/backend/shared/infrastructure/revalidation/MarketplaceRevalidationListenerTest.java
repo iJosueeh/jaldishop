@@ -2,6 +2,7 @@ package com.jaldishop.backend.shared.infrastructure.revalidation;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -60,6 +61,60 @@ class MarketplaceRevalidationListenerTest {
                     ),
                     any(HttpResponse.BodyHandler.class)
             );
+        } finally {
+            directExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void retriesOnceOnIoExceptionAndSucceeds() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<String> okResponse = mock(HttpResponse.class);
+        when(okResponse.statusCode()).thenReturn(200);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new IOException("timeout"))
+                .thenReturn(okResponse);
+
+        ExecutorService directExecutor = Executors.newSingleThreadExecutor();
+        try {
+            MarketplaceRevalidationListener listener = new MarketplaceRevalidationListener(
+                    "http://localhost:3000/api/internal/revalidate",
+                    "super-secret",
+                    httpClient,
+                    directExecutor,
+                    0L
+            );
+
+            listener.dispatch(MarketplaceRevalidationEvent.storeUpdated(UUID.randomUUID(), "mi-tienda"));
+
+            verify(httpClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        } finally {
+            directExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void doesNotRetryOn4xxClientError() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        HttpResponse<String> unauthorized = mock(HttpResponse.class);
+        when(unauthorized.statusCode()).thenReturn(401);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(unauthorized);
+
+        ExecutorService directExecutor = Executors.newSingleThreadExecutor();
+        try {
+            MarketplaceRevalidationListener listener = new MarketplaceRevalidationListener(
+                    "http://localhost:3000/api/internal/revalidate",
+                    "wrong-secret",
+                    httpClient,
+                    directExecutor,
+                    0L
+            );
+
+            listener.dispatch(MarketplaceRevalidationEvent.storeUpdated(UUID.randomUUID(), "mi-tienda"));
+
+            verify(httpClient, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
         } finally {
             directExecutor.shutdownNow();
         }

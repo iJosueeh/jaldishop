@@ -5,6 +5,7 @@ import { BrandPanel } from './components/brand-panel/brand-panel';
 import { FormPanel } from './components/form-panel/form-panel';
 import { LoginRequest } from '../../../core/models/auth.models';
 import { ToastService } from '../../../core/services/toast.service';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 
 @Component({
   selector: 'app-login',
@@ -73,8 +74,20 @@ export class LoginComponent {
           return;
         }
 
-        // 6. Mensaje explícito del backend o fallback
-        this.errorMessage.set(err.error?.message || err.message || 'No fue posible iniciar sesión. Intenta nuevamente.');
+        // 6. Correo pendiente de verificación -> redirigir al paso de verificación
+        if (err?.code === 'EMAIL_NOT_VERIFIED') {
+          this.authService.setPendingVerificationEmail(credentials.email, 0);
+          this.toastService.info(
+            'Tu cuenta aún requiere verificación de correo electrónico.',
+            'Verificación pendiente',
+          );
+          this.router.navigate(['/register']);
+          return;
+        }
+
+        // 7. Mensaje explícito del backend (NormalizedApiError o HttpErrorResponse) o fallback
+        const { summary } = extractApiErrorMessage(err, 'No fue posible iniciar sesión. Intenta nuevamente.');
+        this.errorMessage.set(summary);
       },
     });
   }
