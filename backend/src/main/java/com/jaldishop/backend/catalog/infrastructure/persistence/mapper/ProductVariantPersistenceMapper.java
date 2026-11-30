@@ -28,6 +28,7 @@ public class ProductVariantPersistenceMapper {
                 entity.getPresentationName(),
                 entity.getSku(),
                 entity.getPriceAmount(),
+                entity.getCostPriceAmount(),
                 entity.getPriceCurrency(),
                 entity.isTracksInventory(),
                 VariantStatus.valueOf(entity.getStatus()),
@@ -53,6 +54,7 @@ public class ProductVariantPersistenceMapper {
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()
         );
+        entity.setCostPriceAmount(domain.getCostPriceAmount());
 
         List<VariantAttributeEntity> attributeEntities = domain.getAttributes().stream()
                 .map(attr -> new VariantAttributeEntity(

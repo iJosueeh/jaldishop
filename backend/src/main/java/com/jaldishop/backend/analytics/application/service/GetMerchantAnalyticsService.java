@@ -34,6 +34,7 @@ public class GetMerchantAnalyticsService implements GetMerchantAnalyticsUseCase 
         CommissionSummary commissions = analyticsRepository.findMerchantCommissionSummary(period, storeId);
         MerchantAnalyticsDistributions distributions = analyticsRepository.findMerchantDistributions(period, storeId);
         PreviousPeriodSummary previousPeriod = analyticsRepository.findMerchantPreviousPeriodSummary(period.previousPeriod(), storeId);
+        ProfitabilitySummary profitability = analyticsRepository.findMerchantProfitabilitySummary(period, storeId);
 
         return new MerchantAnalyticsReport(
                 storeId,
@@ -45,7 +46,8 @@ public class GetMerchantAnalyticsService implements GetMerchantAnalyticsUseCase 
                 dailySeries,
                 commissions,
                 distributions,
-                previousPeriod
+                previousPeriod,
+                profitability
         );
     }
 

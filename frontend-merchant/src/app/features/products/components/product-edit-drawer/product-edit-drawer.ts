@@ -144,6 +144,7 @@ export class ProductEditDrawer {
   readonly editingVariantId = signal<string | null>(null);
   readonly editVariantName = signal<string>('');
   readonly editVariantPrice = signal<number | null>(null);
+  readonly editVariantCost = signal<number | null>(null);
   readonly editVariantSku = signal<string>('');
   readonly editVariantTracksInventory = signal<boolean>(false);
   readonly editVariantInitialStock = signal<number | null>(null);
@@ -155,6 +156,7 @@ export class ProductEditDrawer {
 
   // Edición directa de Precio y Disponibilidad en pestaña General (cuando es formato único)
   readonly singleVariantPrice = signal<number | null>(null);
+  readonly singleVariantCost = signal<number | null>(null);
 
   readonly isSingleVariant = computed(() => this.variants().length <= 1);
   readonly firstVariant = computed(() => (this.variants().length > 0 ? this.variants()[0] : null));
@@ -280,6 +282,7 @@ export class ProductEditDrawer {
     this.images.set(initialImages);
     this.imageUrl.set(p.imageUrl || (initialImages[0]?.imageUrl ?? ''));
     this.singleVariantPrice.set(p.minPrice != null ? p.minPrice : (p.variants && p.variants[0] ? p.variants[0].priceAmount : null));
+    this.singleVariantCost.set(p.variants && p.variants[0] ? (p.variants[0].costPriceAmount ?? null) : null);
     this.errorMessage.set(null);
     this.isAddingVariant.set(false);
   }
@@ -307,6 +310,9 @@ export class ProductEditDrawer {
       if (this.singleVariantPrice() === null) {
         this.singleVariantPrice.set(cachedVariants[0].priceAmount);
       }
+      if (this.singleVariantCost() === null) {
+        this.singleVariantCost.set(cachedVariants[0].costPriceAmount ?? null);
+      }
       return;
     }
 
@@ -319,6 +325,9 @@ export class ProductEditDrawer {
         this.productService.syncProductVariants(p.id, variantsList);
         if (variantsList.length > 0 && this.singleVariantPrice() === null) {
           this.singleVariantPrice.set(variantsList[0].priceAmount);
+        }
+        if (variantsList.length > 0 && this.singleVariantCost() === null) {
+          this.singleVariantCost.set(variantsList[0].costPriceAmount ?? null);
         }
       },
       error: () => {
@@ -372,11 +381,15 @@ export class ProductEditDrawer {
           switchMap((updatedProd) => {
             const vList = this.variants();
             const newPrice = this.singleVariantPrice();
-            if (this.isSingleVariant() && vList.length === 1 && newPrice !== null && newPrice > 0 && newPrice !== vList[0].priceAmount) {
+            const newCost = this.singleVariantCost();
+            const priceChanged = newPrice !== null && newPrice > 0 && newPrice !== vList[0]?.priceAmount;
+            const costChanged = (newCost ?? null) !== (vList[0]?.costPriceAmount ?? null);
+            if (this.isSingleVariant() && vList.length === 1 && (priceChanged || costChanged)) {
               const v = vList[0];
               const updateVarPayload: UpdateProductVariantRequest = {
                 presentationName: v.presentationName,
-                priceAmount: Number(newPrice),
+                priceAmount: Number(newPrice !== null && newPrice > 0 ? newPrice : v.priceAmount),
+                costPriceAmount: newCost !== undefined && newCost !== null ? Number(newCost) : null,
                 priceCurrency: v.priceCurrency || 'PEN',
                 sku: v.sku || undefined,
                 tracksInventory: v.tracksInventory,
@@ -565,6 +578,7 @@ export class ProductEditDrawer {
     const payload: UpdateProductVariantRequest = {
       presentationName: variant.presentationName,
       priceAmount: variant.priceAmount,
+      costPriceAmount: variant.costPriceAmount ?? null,
       priceCurrency: variant.priceCurrency || 'PEN',
       sku: variant.sku || undefined,
       tracksInventory: variant.tracksInventory,
@@ -591,8 +605,16 @@ export class ProductEditDrawer {
     this.editingVariantId.set(variant.id);
     this.editVariantName.set(variant.presentationName);
     this.editVariantPrice.set(variant.priceAmount);
+    this.editVariantCost.set(variant.costPriceAmount ?? null);
     this.editVariantSku.set(variant.sku || '');
     this.editVariantTracksInventory.set(variant.tracksInventory);
+  }
+
+  formatUnitMarginHint(price: number | null | undefined, cost: number | null | undefined): string | null {
+    if (price == null || price <= 0 || cost == null || cost < 0) return null;
+    const profit = price - cost;
+    const pct = (profit / price) * 100;
+    return `Margen bruto unitario: S/ ${profit.toFixed(2)} (${pct.toFixed(1)}%)`;
   }
 
   cancelEditVariant(): void {
@@ -619,6 +641,9 @@ export class ProductEditDrawer {
     const payload: UpdateProductVariantRequest = {
       presentationName: name,
       priceAmount: Number(price),
+      costPriceAmount: this.editVariantCost() !== undefined && this.editVariantCost() !== null
+        ? Number(this.editVariantCost())
+        : null,
       priceCurrency: variant.priceCurrency || 'PEN',
       sku: this.editVariantSku().trim() || undefined,
       tracksInventory: this.editVariantTracksInventory(),

@@ -37,6 +37,9 @@ public class OrderItemEntity {
     @Column(name = "unit_price_amount", nullable = false)
     private BigDecimal unitPriceAmount;
 
+    @Column(name = "unit_cost_amount", precision = 12, scale = 2)
+    private BigDecimal unitCostAmount;
+
     @Column(name = "subtotal_amount", nullable = false)
     private BigDecimal subtotalAmount;
 
@@ -45,6 +48,12 @@ public class OrderItemEntity {
 
     public OrderItemEntity(UUID id, UUID orderId, UUID storeId, UUID variantId, String productName,
                            String variantName, int quantity, BigDecimal unitPriceAmount, BigDecimal subtotalAmount) {
+        this(id, orderId, storeId, variantId, productName, variantName, quantity, unitPriceAmount, null, subtotalAmount);
+    }
+
+    public OrderItemEntity(UUID id, UUID orderId, UUID storeId, UUID variantId, String productName,
+                           String variantName, int quantity, BigDecimal unitPriceAmount,
+                           BigDecimal unitCostAmount, BigDecimal subtotalAmount) {
         this.id = id;
         this.orderId = orderId;
         this.storeId = storeId;
@@ -53,6 +62,7 @@ public class OrderItemEntity {
         this.variantName = variantName;
         this.quantity = quantity;
         this.unitPriceAmount = unitPriceAmount;
+        this.unitCostAmount = unitCostAmount;
         this.subtotalAmount = subtotalAmount;
     }
 
@@ -72,6 +82,8 @@ public class OrderItemEntity {
     public void setQuantity(int quantity) { this.quantity = quantity; }
     public BigDecimal getUnitPriceAmount() { return unitPriceAmount; }
     public void setUnitPriceAmount(BigDecimal unitPriceAmount) { this.unitPriceAmount = unitPriceAmount; }
+    public BigDecimal getUnitCostAmount() { return unitCostAmount; }
+    public void setUnitCostAmount(BigDecimal unitCostAmount) { this.unitCostAmount = unitCostAmount; }
     public BigDecimal getSubtotalAmount() { return subtotalAmount; }
     public void setSubtotalAmount(BigDecimal subtotalAmount) { this.subtotalAmount = subtotalAmount; }
 

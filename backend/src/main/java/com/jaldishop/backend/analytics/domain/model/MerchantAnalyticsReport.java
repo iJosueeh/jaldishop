@@ -16,8 +16,36 @@ public record MerchantAnalyticsReport(
         List<DailyAnalyticsPoint> dailySeries,
         CommissionSummary commissions,
         MerchantAnalyticsDistributions distributions,
-        PreviousPeriodSummary previousPeriod
+        PreviousPeriodSummary previousPeriod,
+        ProfitabilitySummary profitability
 ) {
+    public MerchantAnalyticsReport(
+            UUID storeId,
+            PeriodFilter period,
+            CommercialSummary commercial,
+            FinancialSummary financial,
+            List<ProductSalesRank> topProducts,
+            CapacityDemandSummary capacityDemand,
+            List<DailyAnalyticsPoint> dailySeries,
+            CommissionSummary commissions,
+            MerchantAnalyticsDistributions distributions,
+            PreviousPeriodSummary previousPeriod
+    ) {
+        this(
+                storeId,
+                period,
+                commercial,
+                financial,
+                topProducts,
+                capacityDemand,
+                dailySeries,
+                commissions,
+                distributions,
+                previousPeriod,
+                ProfitabilitySummary.empty()
+        );
+    }
+
     public MerchantAnalyticsReport(
             UUID storeId,
             PeriodFilter period,
@@ -36,7 +64,8 @@ public record MerchantAnalyticsReport(
                 List.of(),
                 CommissionSummary.empty(),
                 MerchantAnalyticsDistributions.empty(),
-                PreviousPeriodSummary.empty()
+                PreviousPeriodSummary.empty(),
+                ProfitabilitySummary.empty()
         );
     }
 }

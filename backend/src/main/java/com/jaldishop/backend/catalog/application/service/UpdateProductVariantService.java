@@ -55,6 +55,7 @@ public class UpdateProductVariantService {
                 command.presentationName().trim(),
                 command.sku(),
                 command.priceAmount(),
+                command.costPriceAmount(),
                 command.priceCurrency(),
                 command.tracksInventory(),
                 command.attributes()

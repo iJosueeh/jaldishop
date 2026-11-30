@@ -13,10 +13,22 @@ import java.util.stream.Collectors;
 public class ProductVariantResponseMapper {
 
     public ProductVariantResponse toResponse(ProductVariant variant) {
-        return toResponse(variant, null);
+        return toResponse(variant, null, false);
     }
 
     public ProductVariantResponse toResponse(ProductVariant variant, Integer availableQuantity) {
+        return toResponse(variant, availableQuantity, false);
+    }
+
+    public ProductVariantResponse toMerchantResponse(ProductVariant variant) {
+        return toResponse(variant, null, true);
+    }
+
+    public ProductVariantResponse toMerchantResponse(ProductVariant variant, Integer availableQuantity) {
+        return toResponse(variant, availableQuantity, true);
+    }
+
+    private ProductVariantResponse toResponse(ProductVariant variant, Integer availableQuantity, boolean includeCostPrice) {
         if (variant == null) {
             return null;
         }
@@ -33,6 +45,7 @@ public class ProductVariantResponseMapper {
                 variant.getPresentationName(),
                 variant.getSku(),
                 variant.getPriceAmount(),
+                includeCostPrice ? variant.getCostPriceAmount() : null,
                 variant.getPriceCurrency(),
                 variant.isTracksInventory(),
                 variant.isTracksInventory() ? availableQuantity : null,

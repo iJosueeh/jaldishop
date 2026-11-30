@@ -22,6 +22,9 @@ public record UpdateProductVariantRequest(
         @DecimalMin(value = "0.01", message = "El monto del precio debe ser mayor a cero")
         BigDecimal priceAmount,
 
+        @DecimalMin(value = "0.00", message = "El costo unitario no puede ser negativo")
+        BigDecimal costPriceAmount,
+
         @NotBlank(message = "La moneda del precio es obligatoria")
         @Pattern(regexp = "^[A-Z]{3}$", message = "La moneda debe ser un código ISO de 3 letras en mayúsculas")
         String priceCurrency,
@@ -32,4 +35,16 @@ public record UpdateProductVariantRequest(
 
         @Valid
         List<@NotNull(message = "El atributo no puede ser nulo") VariantAttributeDto> attributes
-) {}
+) {
+    public UpdateProductVariantRequest(
+            String presentationName,
+            String sku,
+            BigDecimal priceAmount,
+            String priceCurrency,
+            boolean tracksInventory,
+            String status,
+            List<VariantAttributeDto> attributes
+    ) {
+        this(presentationName, sku, priceAmount, null, priceCurrency, tracksInventory, status, attributes);
+    }
+}

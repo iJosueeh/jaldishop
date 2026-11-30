@@ -572,6 +572,59 @@ public class JdbcAnalyticsRepositoryAdapter implements AnalyticsRepository {
         });
     }
 
+    @Override
+    public ProfitabilitySummary findMerchantProfitabilitySummary(PeriodFilter period, UUID storeId) {
+        Objects.requireNonNull(storeId, "storeId es obligatorio para resumen de rentabilidad");
+
+        String sql = """
+            WITH order_items_agg AS (
+                SELECT
+                    o.id AS order_id,
+                    COALESCE(opb.merchant_commission_total, 0) AS order_commission_total,
+                    COALESCE(SUM(oi.subtotal_amount), 0) AS items_sales_amount,
+                    COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN oi.subtotal_amount ELSE 0 END), 0) AS covered_items_sales_amount,
+                    COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN oi.unit_cost_amount * oi.quantity ELSE 0 END), 0) AS total_cogs,
+                    COUNT(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN 1 END) AS covered_items_count
+                FROM orders o
+                JOIN order_items oi ON oi.order_id = o.id
+                LEFT JOIN order_payment_breakdowns opb ON opb.order_id = o.id
+                WHERE o.store_id = cast(:store_id as uuid)
+                  AND o.status != 'CANCELLED'
+                  AND o.confirmed_at >= :start_instant
+                  AND o.confirmed_at < :end_instant
+                GROUP BY o.id, opb.merchant_commission_total
+            )
+            SELECT
+                COALESCE(SUM(items_sales_amount), 0) AS total_products_sales_amount,
+                COALESCE(SUM(covered_items_sales_amount), 0) AS covered_sales_amount,
+                COALESCE(SUM(total_cogs), 0) AS total_cogs,
+                COALESCE(SUM(
+                    CASE
+                        WHEN covered_items_sales_amount > 0 AND items_sales_amount > 0
+                            THEN order_commission_total * (covered_items_sales_amount / items_sales_amount)
+                        ELSE 0
+                    END
+                ), 0) AS allocated_commission_amount,
+                COALESCE(SUM(covered_items_count), 0) AS covered_items_count
+            FROM order_items_agg;
+            """;
+
+        MapSqlParameterSource params = createBaseParams(period, storeId, null);
+
+        return jdbcTemplate.query(sql, params, (rs) -> {
+            if (rs.next()) {
+                return ProfitabilitySummary.of(
+                        rs.getBigDecimal("total_products_sales_amount"),
+                        rs.getBigDecimal("covered_sales_amount"),
+                        rs.getBigDecimal("total_cogs"),
+                        rs.getBigDecimal("allocated_commission_amount"),
+                        rs.getLong("covered_items_count")
+                );
+            }
+            return ProfitabilitySummary.empty();
+        });
+    }
+
     private String resolveDistributionLabel(String dimension, String key) {
         if (key == null) return "Otro";
         return switch (dimension) {

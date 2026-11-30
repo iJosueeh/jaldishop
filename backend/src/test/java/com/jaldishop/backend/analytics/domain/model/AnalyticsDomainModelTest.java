@@ -58,4 +58,34 @@ class AnalyticsDomainModelTest {
         assertThat(activeSummary.cancelledOrdersCount()).isEqualTo(1L);
         assertThat(activeSummary.cancelledOrdersVolume()).isEqualTo(new BigDecimal("80.00"));
     }
+
+    @Test
+    @DisplayName("ProfitabilitySummary debe manejar 0% cobertura sin asumir costo 0 y calcular margen con cobertura parcial")
+    void shouldCalculateProfitabilityWithPartialAndZeroCoverage() {
+        ProfitabilitySummary noCost = ProfitabilitySummary.of(
+                new BigDecimal("500.00"),
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                0L
+        );
+        assertThat(noCost.hasCostData()).isFalse();
+        assertThat(noCost.estimatedProfit()).isNull();
+        assertThat(noCost.marginPct()).isNull();
+        assertThat(noCost.costCoveragePct()).isEqualTo(new BigDecimal("0.00"));
+
+        // 600 de 1000 cubiertos (60%), comisión asignada = 60, COGS = 240 -> utilidad = 300, margen = 50%
+        ProfitabilitySummary partial = ProfitabilitySummary.of(
+                new BigDecimal("1000.00"),
+                new BigDecimal("600.00"),
+                new BigDecimal("240.00"),
+                new BigDecimal("60.00"),
+                3L
+        );
+        assertThat(partial.hasCostData()).isTrue();
+        assertThat(partial.estimatedProfit()).isEqualTo(new BigDecimal("300.00"));
+        assertThat(partial.marginPct()).isEqualTo(new BigDecimal("50.00"));
+        assertThat(partial.costCoveragePct()).isEqualTo(new BigDecimal("60.00"));
+        assertThat(partial.totalCogs()).isEqualTo(new BigDecimal("240.00"));
+    }
 }

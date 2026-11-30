@@ -133,12 +133,12 @@ public class MerchantProductController {
                     boolean hasVars = vars != null && !vars.isEmpty();
                     boolean hasImages = images != null && !images.isEmpty();
                     if (!hasVars && !hasImages) {
-                        return responseMapper.toResponse(product);
+                        return responseMapper.toMerchantResponse(product);
                     }
                     if (!hasImages) {
-                        return responseMapper.toResponse(product, vars);
+                        return responseMapper.toMerchantResponse(product, vars);
                     }
-                    return responseMapper.toResponse(
+                    return responseMapper.toMerchantResponse(
                             product,
                             hasVars ? vars : null,
                             Collections.emptyMap(),
@@ -164,12 +164,12 @@ public class MerchantProductController {
         boolean hasVars = variants != null && !variants.isEmpty();
         boolean hasImages = images != null && !images.isEmpty();
         if (!hasVars && !hasImages) {
-            return ResponseEntity.ok(responseMapper.toResponse(product));
+            return ResponseEntity.ok(responseMapper.toMerchantResponse(product));
         }
         if (!hasImages) {
-            return ResponseEntity.ok(responseMapper.toResponse(product, variants));
+            return ResponseEntity.ok(responseMapper.toMerchantResponse(product, variants));
         }
-        return ResponseEntity.ok(responseMapper.toResponse(
+        return ResponseEntity.ok(responseMapper.toMerchantResponse(
                 product,
                 hasVars ? variants : null,
                 Collections.emptyMap(),

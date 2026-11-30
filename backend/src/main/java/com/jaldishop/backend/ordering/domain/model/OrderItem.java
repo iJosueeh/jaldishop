@@ -11,8 +11,21 @@ public record OrderItem(
         String variantName,
         int quantity,
         BigDecimal unitPriceAmount,
+        BigDecimal unitCostAmount,
         BigDecimal subtotalAmount
 ) {
+    public OrderItem(
+            UUID id,
+            UUID orderId,
+            UUID variantId,
+            String productName,
+            String variantName,
+            int quantity,
+            BigDecimal unitPriceAmount,
+            BigDecimal subtotalAmount
+    ) {
+        this(id, orderId, variantId, productName, variantName, quantity, unitPriceAmount, null, subtotalAmount);
+    }
 
     public static OrderItem create(UUID orderId, Order.ItemData data) {
         if (orderId == null) {
@@ -32,6 +45,7 @@ public record OrderItem(
                 data.variantName(),
                 data.quantity(),
                 unitPrice,
+                data.unitCostAmount(),
                 subtotal
         );
     }

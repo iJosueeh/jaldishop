@@ -12,7 +12,21 @@ public record CreateProductVariantCommand(
         String presentationName,
         String sku,
         BigDecimal priceAmount,
+        BigDecimal costPriceAmount,
         String priceCurrency,
         boolean tracksInventory,
         List<VariantAttribute> attributes
-) {}
+) {
+    public CreateProductVariantCommand(
+            UUID storeId,
+            UUID productId,
+            String presentationName,
+            String sku,
+            BigDecimal priceAmount,
+            String priceCurrency,
+            boolean tracksInventory,
+            List<VariantAttribute> attributes
+    ) {
+        this(storeId, productId, presentationName, sku, priceAmount, null, priceCurrency, tracksInventory, attributes);
+    }
+}

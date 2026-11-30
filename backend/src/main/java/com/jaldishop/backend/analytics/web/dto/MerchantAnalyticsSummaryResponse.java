@@ -6,6 +6,7 @@ import com.jaldishop.backend.analytics.domain.model.DistributionBucket;
 import com.jaldishop.backend.analytics.domain.model.MerchantAnalyticsDistributions;
 import com.jaldishop.backend.analytics.domain.model.MerchantAnalyticsReport;
 import com.jaldishop.backend.analytics.domain.model.PreviousPeriodSummary;
+import com.jaldishop.backend.analytics.domain.model.ProfitabilitySummary;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,7 +23,8 @@ public record MerchantAnalyticsSummaryResponse(
         List<DailyAnalyticsPointResponse> dailySeries,
         CommissionSummaryResponse commissions,
         MerchantAnalyticsDistributionsResponse distributions,
-        PreviousPeriodSummaryResponse previousPeriod
+        PreviousPeriodSummaryResponse previousPeriod,
+        ProfitabilitySummaryResponse profitability
 ) {
     public static MerchantAnalyticsSummaryResponse from(MerchantAnalyticsReport report) {
         return new MerchantAnalyticsSummaryResponse(
@@ -37,7 +39,8 @@ public record MerchantAnalyticsSummaryResponse(
                         : List.of(),
                 CommissionSummaryResponse.from(report.commissions()),
                 MerchantAnalyticsDistributionsResponse.from(report.distributions()),
-                PreviousPeriodSummaryResponse.from(report.previousPeriod())
+                PreviousPeriodSummaryResponse.from(report.previousPeriod()),
+                ProfitabilitySummaryResponse.from(report.profitability())
         );
     }
 
@@ -121,6 +124,31 @@ public record MerchantAnalyticsSummaryResponse(
                     safe.completedOrdersCount(),
                     safe.cancelledOrdersCount(),
                     safe.totalCommissions()
+            );
+        }
+    }
+
+    public record ProfitabilitySummaryResponse(
+            BigDecimal totalCogs,
+            BigDecimal coveredSalesAmount,
+            BigDecimal totalProductsSalesAmount,
+            BigDecimal allocatedCommissionAmount,
+            BigDecimal estimatedProfit,
+            BigDecimal marginPct,
+            BigDecimal costCoveragePct,
+            boolean hasCostData
+    ) {
+        static ProfitabilitySummaryResponse from(ProfitabilitySummary summary) {
+            ProfitabilitySummary safe = summary != null ? summary : ProfitabilitySummary.empty();
+            return new ProfitabilitySummaryResponse(
+                    safe.totalCogs(),
+                    safe.coveredSalesAmount(),
+                    safe.totalProductsSalesAmount(),
+                    safe.allocatedCommissionAmount(),
+                    safe.estimatedProfit(),
+                    safe.marginPct(),
+                    safe.costCoveragePct(),
+                    safe.hasCostData()
             );
         }
     }

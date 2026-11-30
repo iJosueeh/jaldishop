@@ -434,7 +434,18 @@ public class Order {
             String productName,
             String variantName,
             int quantity,
-            BigDecimal unitPriceAmount
-    ) {}
+            BigDecimal unitPriceAmount,
+            BigDecimal unitCostAmount
+    ) {
+        public ItemData(
+                UUID variantId,
+                String productName,
+                String variantName,
+                int quantity,
+                BigDecimal unitPriceAmount
+        ) {
+            this(variantId, productName, variantName, quantity, unitPriceAmount, null);
+        }
+    }
 
 }

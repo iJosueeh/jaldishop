@@ -84,7 +84,7 @@ public class OrderPersistenceMapper {
         return new OrderItem(
                 entity.getId(), entity.getOrderId(), entity.getVariantId(),
                 entity.getProductName(), entity.getVariantName(), entity.getQuantity(),
-                entity.getUnitPriceAmount(), entity.getSubtotalAmount()
+                entity.getUnitPriceAmount(), entity.getUnitCostAmount(), entity.getSubtotalAmount()
         );
     }
 
@@ -92,7 +92,7 @@ public class OrderPersistenceMapper {
         return new OrderItemEntity(
                 domain.id(), domain.orderId(), storeId, domain.variantId(),
                 domain.productName(), domain.variantName(), domain.quantity(),
-                domain.unitPriceAmount(), domain.subtotalAmount()
+                domain.unitPriceAmount(), domain.unitCostAmount(), domain.subtotalAmount()
         );
     }
 

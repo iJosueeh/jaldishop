@@ -85,13 +85,14 @@ public class MerchantProductVariantController {
                 request.presentationName(),
                 request.sku(),
                 request.priceAmount(),
+                request.costPriceAmount(),
                 request.priceCurrency(),
                 request.tracksInventory(),
                 attributes
         );
 
         ProductVariant created = createVariantService.execute(command);
-        return ResponseEntity.status(HttpStatus.CREATED).body(responseMapper.toResponse(created));
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseMapper.toMerchantResponse(created));
     }
 
     @GetMapping
@@ -103,7 +104,7 @@ public class MerchantProductVariantController {
         storeContextService.validateStoreOwnership(storeId, principal);
         List<ProductVariant> list = getVariantsService.execute(productId, storeId);
         List<ProductVariantResponse> response = list.stream()
-                .map(responseMapper::toResponse)
+                .map(responseMapper::toMerchantResponse)
                 .toList();
         return ResponseEntity.ok(response);
     }
@@ -117,7 +118,7 @@ public class MerchantProductVariantController {
     ) {
         storeContextService.validateStoreOwnership(storeId, principal);
         ProductVariant variant = getVariantsService.execute(variantId, productId, storeId);
-        return ResponseEntity.ok(responseMapper.toResponse(variant));
+        return ResponseEntity.ok(responseMapper.toMerchantResponse(variant));
     }
 
     @PutMapping("/{variantId}")
@@ -138,6 +139,7 @@ public class MerchantProductVariantController {
                 request.presentationName(),
                 request.sku(),
                 request.priceAmount(),
+                request.costPriceAmount(),
                 request.priceCurrency(),
                 request.tracksInventory(),
                 request.status(),
@@ -145,7 +147,7 @@ public class MerchantProductVariantController {
         );
 
         ProductVariant updated = updateVariantService.execute(command);
-        return ResponseEntity.ok(responseMapper.toResponse(updated));
+        return ResponseEntity.ok(responseMapper.toMerchantResponse(updated));
     }
 
     @PatchMapping("/{variantId}/status")
@@ -158,7 +160,7 @@ public class MerchantProductVariantController {
     ) {
         storeContextService.validateStoreOwnership(storeId, principal);
         ProductVariant updated = lifecycleService.updateStatus(variantId, productId, storeId, request.status());
-        return ResponseEntity.ok(responseMapper.toResponse(updated));
+        return ResponseEntity.ok(responseMapper.toMerchantResponse(updated));
     }
 
     @DeleteMapping("/{variantId}")
