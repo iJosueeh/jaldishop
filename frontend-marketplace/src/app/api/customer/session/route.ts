@@ -21,10 +21,11 @@ export async function POST(request: NextRequest) {
     if (!upstream.ok) {
       const errorResponse = NextResponse.json(
         {
+          ...data,
           code: data.code,
           message:
             upstream.status === 401
-              ? 'Correo o contraseña incorrectos.'
+              ? data.message || 'Correo o contraseña incorrectos.'
               : data.message || 'No pudimos iniciar sesión.',
         },
         { status: upstream.status }

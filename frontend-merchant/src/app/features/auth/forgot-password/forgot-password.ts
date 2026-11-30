@@ -13,7 +13,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { AuthService } from '../../../core/services/auth-service';
 import { timeout, TimeoutError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 
 @Component({
   imports: [ReactiveFormsModule, RouterLink, AlertError, NgIcon],
@@ -79,39 +79,38 @@ export class ForgotPassword {
             return;
           }
 
-          if (err instanceof HttpErrorResponse) {
-            if (err.status === 0) {
-              this.errorMessage.set(
-                'No se pudo conectar con el servidor. Revisa tu conexión a internet o intenta en un momento.'
-              );
-              return;
-            }
+          const extracted = extractApiErrorMessage(
+            err,
+            'No fue posible procesar la solicitud de recuperación. Intenta nuevamente.',
+          );
 
-            if (err.status === 429) {
-              this.errorMessage.set(
-                'Has alcanzado el límite de intentos de recuperación. Espera 15 minutos antes de intentar de nuevo.'
-              );
-              return;
-            }
-
-            if (err.status >= 500) {
-              this.errorMessage.set(
-                'El servidor experimentó un inconveniente temporal. Por favor, reintenta en breve.'
-              );
-              return;
-            }
-
-            if (err.status === 400) {
-              this.errorMessage.set(
-                err.error?.message || 'Ingresa un correo electrónico válido.'
-              );
-              return;
-            }
+          if (extracted.status === 0) {
+            this.errorMessage.set(
+              'No se pudo conectar con el servidor. Revisa tu conexión a internet o intenta en un momento.'
+            );
+            return;
           }
 
-          this.errorMessage.set(
-            'No fue posible procesar la solicitud de recuperación. Intenta nuevamente.'
-          );
+          if (extracted.status === 429) {
+            this.errorMessage.set(
+              'Has alcanzado el límite de intentos de recuperación. Espera 15 minutos antes de intentar de nuevo.'
+            );
+            return;
+          }
+
+          if (extracted.status !== undefined && extracted.status >= 500) {
+            this.errorMessage.set(
+              'El servidor experimentó un inconveniente temporal. Por favor, reintenta en breve.'
+            );
+            return;
+          }
+
+          if (extracted.status === 400) {
+            this.errorMessage.set(extracted.summary || 'Ingresa un correo electrónico válido.');
+            return;
+          }
+
+          this.errorMessage.set(extracted.summary);
         },
       });
   }

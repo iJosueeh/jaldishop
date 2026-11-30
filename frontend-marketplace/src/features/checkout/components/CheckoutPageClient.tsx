@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowDown, ShoppingBag, FileText, IdCard, Sparkles } from 'lucide-react';
 import { notify, notifyKeys } from '@/shared/utils/notify';
+import { extractMarketplaceError, getMaintenanceNotice } from '@/core/api/apiClient';
 import { Container } from '@/shared/components/ui/Container';
 import { formatCurrency } from '@/shared/utils/formatters';
 import { useStorefrontCart } from '@/features/storefront/cart/StorefrontCartProvider';
@@ -495,12 +496,20 @@ export function CheckoutPageClient() {
       } catch { /* Storage is optional */ }
       return result;
     } catch (err: unknown) {
-      const errorObj = err as { status?: number; code?: string; message?: string };
-      if (errorObj?.status === 401) {
+      const extracted = extractMarketplaceError(err, 'No pudimos iniciar el checkout.');
+      if (extracted.status === 401) {
         router.push(`/login?redirect=${encodeURIComponent(`/checkout?store=${store.slug}`)}`);
         return null;
       }
-      const msg = err instanceof Error ? err.message : 'No pudimos iniciar el checkout.';
+      const maintenanceMsg = getMaintenanceNotice(err);
+      const firstFieldErr = Object.values(extracted.fieldErrors)[0];
+      const msg = maintenanceMsg || firstFieldErr || extracted.message;
+
+      if (extracted.code === 'CAPACITY_EXCEEDED' || extracted.code === 'SLOT_UNAVAILABLE') {
+        setSelectedSlot(null);
+        setSlotsError(msg);
+      }
+
       setPaymentError(msg);
       notify.error(msg, { id: notifyKeys.checkoutError() });
       return null;
@@ -591,11 +600,11 @@ export function CheckoutPageClient() {
         });
       }
     } catch (err: unknown) {
-      const errorObj = err as { code?: string; status?: number; message?: string };
-      if (errorObj?.code === 'RESERVATION_EXPIRED' || errorObj?.code === 'INVENTORY_RESERVATION_EXPIRED') {
+      const extracted = extractMarketplaceError(err, 'No se pudo generar el enlace de Mercado Pago.');
+      if (extracted.code === 'RESERVATION_EXPIRED' || extracted.code === 'INVENTORY_RESERVATION_EXPIRED') {
         setCheckoutResponse(null);
       }
-      const msg = err instanceof Error ? err.message : 'No se pudo generar el enlace de Mercado Pago.';
+      const msg = getMaintenanceNotice(err) || extracted.message;
       setPaymentError(msg);
       notify.error(msg, { id: notifyKeys.checkoutError() });
       setIsRedirectingToMercadoPago(false);

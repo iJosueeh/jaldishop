@@ -5,5 +5,10 @@ public record RegisterCustomerCommand(
         String password,
         String firstName,
         String lastName,
-        String phone
-) {}
+        String phone,
+        String origin
+) {
+    public RegisterCustomerCommand(String email, String password, String firstName, String lastName, String phone) {
+        this(email, password, firstName, lastName, phone, null);
+    }
+}

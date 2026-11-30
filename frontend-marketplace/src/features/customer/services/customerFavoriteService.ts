@@ -1,3 +1,4 @@
+import { throwApiExceptionFromResponse } from '@/core/api/apiClient';
 import { FavoriteProductSummary, FavoriteStatusResponse } from '../types/customer.types';
 
 export const customerFavoriteService = {
@@ -11,8 +12,7 @@ export const customerFavoriteService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No fue posible cargar tus favoritos.');
+      await throwApiExceptionFromResponse(res, 'No fue posible cargar tus favoritos.');
     }
 
     return res.json();
@@ -27,8 +27,7 @@ export const customerFavoriteService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No se pudo agregar a favoritos.');
+      await throwApiExceptionFromResponse(res, 'No se pudo agregar a favoritos.');
     }
 
     return res.json();
@@ -43,8 +42,7 @@ export const customerFavoriteService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No se pudo eliminar de favoritos.');
+      await throwApiExceptionFromResponse(res, 'No se pudo eliminar de favoritos.');
     }
 
     return res.json();
@@ -60,8 +58,7 @@ export const customerFavoriteService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No se pudo verificar favorito.');
+      await throwApiExceptionFromResponse(res, 'No se pudo verificar favorito.');
     }
 
     return res.json();

@@ -8,6 +8,8 @@ import { AdminStoresTable } from './components/admin-stores-table/admin-stores-t
 import { StoreStatusModal } from './components/store-status-modal/store-status-modal';
 import { AdminStoreDrawer } from './components/admin-store-drawer/admin-store-drawer';
 import { Pagination } from '../../../shared/components/pagination/pagination';
+import { ToastService } from '../../../core/services/toast.service';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 
 @Component({
   imports: [
@@ -25,6 +27,7 @@ import { Pagination } from '../../../shared/components/pagination/pagination';
 export class AdminStores implements OnInit {
   readonly adminService = inject(AdminService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toastService = inject(ToastService);
 
   readonly selectedStore = signal<AdminStoreSummary | null>(null);
   readonly isModalOpen = signal<boolean>(false);
@@ -118,7 +121,10 @@ export class AdminStores implements OnInit {
 
     req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.onCloseModal(),
-      error: () => this.onCloseModal(),
+      error: (err) => {
+        this.onCloseModal();
+        this.toastService.error(extractApiErrorMessage(err, 'No se pudo actualizar el estado de la tienda.').summary);
+      },
     });
   }
 }

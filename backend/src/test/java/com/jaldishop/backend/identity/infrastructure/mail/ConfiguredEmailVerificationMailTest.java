@@ -62,4 +62,30 @@ class ConfiguredEmailVerificationMailTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("HTTPS");
     }
+
+    @Test
+    void usesMerchantVerifyUrlBaseWhenAuthorizedMerchantOriginProvided() throws Exception {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("app.password-reset.mail.mode", "local")
+                .withProperty("app.email-verification.mail.local-directory", tempDir.toString())
+                .withProperty("app.email-verification.mail.verify-url-base", "http://localhost:3000/verify-email")
+                .withProperty("app.email-verification.mail.merchant-verify-url-base", "http://localhost:4200/auth/verify-email");
+        env.setActiveProfiles("test");
+
+        ConfiguredEmailVerificationMail mail = new ConfiguredEmailVerificationMail(env);
+        mail.sendVerification(
+                "merchant@example.com",
+                "Lucía",
+                "tok_merchant_123",
+                Instant.parse("2026-05-02T12:00:00Z"),
+                "http://localhost:4200"
+        );
+
+        try (var files = Files.list(tempDir)) {
+            List<Path> created = files.toList();
+            assertThat(created).hasSize(1);
+            String content = Files.readString(created.getFirst());
+            assertThat(content).contains("http://localhost:4200/auth/verify-email?token=tok_merchant_123");
+        }
+    }
 }

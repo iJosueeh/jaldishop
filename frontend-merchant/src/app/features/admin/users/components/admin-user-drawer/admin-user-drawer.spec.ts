@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AdminUserDrawer } from './admin-user-drawer';
 import { ToastService } from '../../../../../core/services/toast.service';
 import { AuthService } from '../../../../../core/services/auth-service';
@@ -25,9 +25,7 @@ describe('AdminUserDrawer', () => {
     deleteUser: vi.fn().mockReturnValue(of({ message: 'Usuario eliminado' })),
   };
 
-  const mockErrorHandler = {
-    normalize: vi.fn().mockReturnValue({ status: 500, message: 'Error' }),
-  };
+  const realErrorHandler = new ErrorHandlerService();
 
   const mockUser: AdminUserSummary = {
     id: 'u1234567-89ab-cdef-0123-456789abcdef',
@@ -52,7 +50,7 @@ describe('AdminUserDrawer', () => {
         { provide: ToastService, useValue: mockToastService },
         { provide: AuthService, useValue: mockAuthService },
         { provide: AdminService, useValue: mockAdminService },
-        { provide: ErrorHandlerService, useValue: mockErrorHandler },
+        { provide: ErrorHandlerService, useValue: realErrorHandler },
       ],
     }).compileComponents();
 
@@ -113,6 +111,35 @@ describe('AdminUserDrawer', () => {
       'La persistencia de notas internas estará disponible próximamente.',
       'Nota Admin'
     );
+  });
+
+  it('debe preservar 409 USER_HAS_OPERATIONAL_HISTORY y metadata.suggestedAction SUSPEND desde NormalizedApiError', () => {
+    const normalizedConflict = {
+      status: 409,
+      code: 'USER_HAS_OPERATIONAL_HISTORY',
+      message: 'Este usuario tiene historial operativo y no puede eliminarse.',
+      fieldErrors: {},
+      metadata: {
+        suggestedAction: 'SUSPEND',
+        blockingReason: 'OPERATIONAL_HISTORY',
+        currentStatus: 'ACTIVE',
+      },
+      timestamp: new Date(),
+    };
+    mockAdminService.deleteUser.mockReturnValueOnce(throwError(() => normalizedConflict));
+
+    component.requestDeleteUser();
+    component.confirmDeleteUser();
+
+    expect(component.isDeleteModalOpen()).toBe(true);
+    expect(component.deleteErrorStatus()).toBe(409);
+    expect(component.deleteErrorMessage()).toBe('Este usuario tiene historial operativo y no puede eliminarse.');
+    expect(component.deleteConflictMetadata()?.suggestedAction).toBe('SUSPEND');
+
+    const statusSpy = vi.spyOn(component.statusChange, 'emit');
+    component.fallbackSuspendUser();
+    expect(component.isDeleteModalOpen()).toBe(false);
+    expect(statusSpy).toHaveBeenCalledWith(mockUser);
   });
 });
 

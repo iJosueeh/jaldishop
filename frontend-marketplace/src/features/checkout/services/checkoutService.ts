@@ -1,3 +1,5 @@
+import { throwApiExceptionFromResponse } from '@/core/api/apiClient';
+import { ApiErrorMetadata } from '@/core/types/api.types';
 import {
   InitiateCheckoutPayload,
   CheckoutResponse,
@@ -20,12 +22,22 @@ export interface PollPaymentOptions {
 export class PaymentServiceError extends Error {
   code?: string;
   status?: number;
+  errors?: Record<string, string>;
+  metadata?: ApiErrorMetadata;
 
-  constructor(message: string, code?: string, status?: number) {
+  constructor(
+    message: string,
+    code?: string,
+    status?: number,
+    errors?: Record<string, string>,
+    metadata?: ApiErrorMetadata
+  ) {
     super(message);
     this.name = 'PaymentServiceError';
     this.code = code;
     this.status = status;
+    this.errors = errors;
+    this.metadata = metadata;
   }
 }
 
@@ -116,14 +128,10 @@ export const checkoutService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      const message =
-        error.message ||
-        'No fue posible iniciar el proceso de checkout. Verifica los datos.';
-      const err = new Error(message) as Error & { code?: string; status?: number };
-      err.code = error.code;
-      err.status = res.status;
-      throw err;
+      await throwApiExceptionFromResponse(
+        res,
+        'No fue posible iniciar el proceso de checkout. Verifica los datos.'
+      );
     }
 
     const data: CheckoutResponse = await res.json();
@@ -188,7 +196,13 @@ export const checkoutService = {
         const message =
           errorData.message ||
           'No se pudo generar la sesión de pago. Intenta nuevamente.';
-        throw new PaymentServiceError(message, errorData.code, res.status);
+        throw new PaymentServiceError(
+          message,
+          errorData.code,
+          res.status,
+          errorData.errors,
+          errorData.metadata
+        );
       }
 
       const data = await res.json().catch(() => null);

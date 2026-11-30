@@ -113,9 +113,10 @@ export async function POST(request: NextRequest) {
       if (registerUpstream.status === 409 || registerData.code === 'EMAIL_ALREADY_EXISTS') {
         return NextResponse.json(
           {
-            code: 'EMAIL_ALREADY_EXISTS',
-            message: 'El correo electrónico ya se encuentra registrado.',
-            errors: { email: 'Este correo ya está registrado.' },
+            ...registerData,
+            code: registerData.code || 'EMAIL_ALREADY_EXISTS',
+            message: registerData.message || 'El correo electrónico ya se encuentra registrado.',
+            errors: registerData.errors || { email: 'Este correo ya está registrado.' },
           },
           { status: 409 }
         );
@@ -124,7 +125,8 @@ export async function POST(request: NextRequest) {
       if (registerUpstream.status === 400) {
         return NextResponse.json(
           {
-            code: 'VALIDATION_ERROR',
+            ...registerData,
+            code: registerData.code || 'VALIDATION_ERROR',
             message: registerData.message || 'Los datos de registro no son válidos.',
             errors: registerData.errors || {},
           },
@@ -133,7 +135,10 @@ export async function POST(request: NextRequest) {
       }
 
       const response = NextResponse.json(
-        { message: registerData.message || 'No pudimos registrar tu cuenta. Inténtalo nuevamente.' },
+        {
+          ...registerData,
+          message: registerData.message || 'No pudimos registrar tu cuenta. Inténtalo nuevamente.',
+        },
         { status: registerUpstream.status }
       );
       const retryAfter = registerUpstream.headers.get('Retry-After');

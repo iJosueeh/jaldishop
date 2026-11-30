@@ -5,7 +5,11 @@ import com.jaldishop.backend.store.domain.enums.StoreCategoryStatus;
 import com.jaldishop.backend.store.domain.model.StoreCategory;
 import com.jaldishop.backend.store.domain.repository.StoreCategoryRepository;
 
+import com.jaldishop.backend.identity.domain.enums.RoleName;
+import com.jaldishop.backend.identity.domain.model.Role;
+import com.jaldishop.backend.identity.domain.model.User;
 import com.jaldishop.backend.identity.domain.repository.UserRepository;
+import com.jaldishop.backend.shared.exception.BusinessRuleException;
 import com.jaldishop.backend.shared.exception.ConflictException;
 import com.jaldishop.backend.store.domain.model.Store;
 import com.jaldishop.backend.store.domain.repository.StoreRepository;
@@ -20,6 +24,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,11 +44,21 @@ class CreateStoreServiceTest {
     private CreateStoreService createStoreService;
 
     private UUID ownerUserId;
+    private User verifiedOwner;
 
     @BeforeEach
     void setUp() {
         createStoreService = new CreateStoreService(storeRepository, userRepository);
         ownerUserId = UUID.randomUUID();
+        verifiedOwner = User.create(
+                "owner@jaldi.com",
+                "encoded",
+                "Owner",
+                "Test",
+                null,
+                Set.of(new Role((short) 1, RoleName.CUSTOMER))
+        );
+        lenient().when(userRepository.findById(ownerUserId)).thenReturn(Optional.of(verifiedOwner));
     }
 
     @Test
@@ -253,5 +269,35 @@ class CreateStoreServiceTest {
                 () -> createStoreService.execute(commandExplicitInvalidSlug)
         );
         assertEquals("El slug no puede ser nulo ni vacio.", ex2.getMessage());
+    }
+
+    @Test
+    @DisplayName("Rechazar creación de tienda si el correo del propietario no está verificado")
+    void shouldThrowEmailNotVerifiedWhenOwnerEmailIsNotVerified() {
+        User unverifiedOwner = User.createUnverified(
+                "unverified@jaldi.com",
+                "encoded",
+                "Unverified",
+                "User",
+                null,
+                Set.of(new Role((short) 1, RoleName.CUSTOMER))
+        );
+        when(userRepository.findById(ownerUserId)).thenReturn(Optional.of(unverifiedOwner));
+
+        CreateStoreCommand command = new CreateStoreCommand(
+                ownerUserId,
+                "Tienda Bloqueada",
+                "tienda-bloqueada",
+                null, null, null, null, null, null,
+                true, false, null, null, null
+        );
+
+        BusinessRuleException exception = assertThrows(
+                BusinessRuleException.class,
+                () -> createStoreService.execute(command)
+        );
+        assertEquals("EMAIL_NOT_VERIFIED", exception.getCode());
+        verify(storeRepository, never()).save(any(Store.class));
+        verify(userRepository, never()).assignStoreToMerchantRole(any(), any());
     }
 }

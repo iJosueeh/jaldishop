@@ -57,7 +57,8 @@ public class AuthenticateUserService {
                 user.getId(),
                 user.getEmail(),
                 user.getFullName(),
-                roles
+                roles,
+                user.isEmailVerified()
         );
     }
 }

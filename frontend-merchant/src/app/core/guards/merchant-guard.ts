@@ -6,6 +6,10 @@ export const merchantGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
+  if (authService.isAuthenticated() && !authService.isEmailVerified()) {
+    return router.createUrlTree(['/register']);
+  }
+
   if (authService.isMerchant()) {
     return true;
   }

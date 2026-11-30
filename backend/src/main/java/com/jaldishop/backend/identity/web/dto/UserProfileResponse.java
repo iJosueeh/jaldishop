@@ -17,8 +17,23 @@ public record UserProfileResponse(
    UserStatus status,
    Set<String> roles,
    Instant createdAt,
-   UUID ownedStoreId
+   UUID ownedStoreId,
+   boolean emailVerified
 ) {
+    public UserProfileResponse(
+            UUID id,
+            String email,
+            String firstName,
+            String lastName,
+            String phone,
+            UserStatus status,
+            Set<String> roles,
+            Instant createdAt,
+            UUID ownedStoreId
+    ) {
+        this(id, email, firstName, lastName, phone, status, roles, createdAt, ownedStoreId, false);
+    }
+
     public static UserProfileResponse fromDomain(User user) {
         return fromDomain(user, null);
     }
@@ -37,7 +52,8 @@ public record UserProfileResponse(
                 user.getStatus(),
                 roleNames,
                 user.getCreatedAt(),
-                ownedStoreId
+                ownedStoreId,
+                user.isEmailVerified()
         );
     }
 }

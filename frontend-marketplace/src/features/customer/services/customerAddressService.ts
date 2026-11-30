@@ -1,3 +1,4 @@
+import { throwApiExceptionFromResponse } from '@/core/api/apiClient';
 import {
   CustomerAddress,
   CustomerAddressListResponse,
@@ -34,8 +35,7 @@ export const customerAddressService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No fue posible cargar tus direcciones.');
+      await throwApiExceptionFromResponse(res, 'No fue posible cargar tus direcciones.');
     }
 
     const data = await res.json();
@@ -56,8 +56,7 @@ export const customerAddressService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No fue posible registrar la dirección.');
+      await throwApiExceptionFromResponse(res, 'No fue posible registrar la dirección.');
     }
 
     const raw = await res.json();
@@ -77,8 +76,7 @@ export const customerAddressService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No fue posible actualizar la dirección.');
+      await throwApiExceptionFromResponse(res, 'No fue posible actualizar la dirección.');
     }
 
     const raw = await res.json();
@@ -94,10 +92,7 @@ export const customerAddressService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(
-        error.message || 'No fue posible cambiar la dirección predeterminada.'
-      );
+      await throwApiExceptionFromResponse(res, 'No fue posible cambiar la dirección predeterminada.');
     }
 
     const raw = await res.json();
@@ -110,8 +105,7 @@ export const customerAddressService = {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      throw new Error(error.message || 'No fue posible eliminar la dirección.');
+      await throwApiExceptionFromResponse(res, 'No fue posible eliminar la dirección.');
     }
   },
 };

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,12 +23,16 @@ import java.util.concurrent.Executors;
 public class MarketplaceRevalidationListener {
 
     private static final Logger log = LoggerFactory.getLogger(MarketplaceRevalidationListener.class);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(8);
+    private static final int MAX_ATTEMPTS = 2;
+    private static final long DEFAULT_RETRY_DELAY_MS = 1000L;
 
     private final String revalidateUrl;
     private final String revalidateSecret;
     private final HttpClient httpClient;
     private final ExecutorService executor;
+    private final long retryDelayMs;
 
     @Autowired
     public MarketplaceRevalidationListener(
@@ -37,12 +42,13 @@ public class MarketplaceRevalidationListener {
         this(
                 revalidateUrl,
                 revalidateSecret,
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build(),
+                HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build(),
                 Executors.newFixedThreadPool(2, runnable -> {
                     Thread t = new Thread(runnable, "marketplace-revalidate");
                     t.setDaemon(true);
                     return t;
-                })
+                }),
+                DEFAULT_RETRY_DELAY_MS
         );
     }
 
@@ -52,10 +58,21 @@ public class MarketplaceRevalidationListener {
             HttpClient httpClient,
             ExecutorService executor
     ) {
+        this(revalidateUrl, revalidateSecret, httpClient, executor, DEFAULT_RETRY_DELAY_MS);
+    }
+
+    MarketplaceRevalidationListener(
+            String revalidateUrl,
+            String revalidateSecret,
+            HttpClient httpClient,
+            ExecutorService executor,
+            long retryDelayMs
+    ) {
         this.revalidateUrl = revalidateUrl != null ? revalidateUrl.trim() : "";
         this.revalidateSecret = revalidateSecret != null ? revalidateSecret.trim() : "";
         this.httpClient = httpClient;
         this.executor = executor;
+        this.retryDelayMs = Math.max(0L, retryDelayMs);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -67,22 +84,52 @@ public class MarketplaceRevalidationListener {
     }
 
     void dispatch(MarketplaceRevalidationEvent event) {
-        try {
-            String json = toJson(event);
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(revalidateUrl))
-                    .timeout(REQUEST_TIMEOUT)
-                    .header("Content-Type", "application/json")
-                    .header("x-revalidate-secret", revalidateSecret)
-                    .POST(HttpRequest.BodyPublishers.ofString(json))
-                    .build();
+        String json = toJson(event);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(revalidateUrl))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("x-revalidate-secret", revalidateSecret)
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) {
-                log.warn("Marketplace revalidation returned HTTP {} for event {}", response.statusCode(), event.type());
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status < 400) {
+                    return;
+                }
+                if (status < 500 || attempt == MAX_ATTEMPTS) {
+                    log.warn("Marketplace revalidation returned HTTP {} for event {}", status, event.type());
+                    return;
+                }
+                log.warn("Marketplace revalidation returned HTTP {} for event {}, retrying...", status, event.type());
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                log.warn("Marketplace revalidation interrupted for event {}", event.type());
+                return;
+            } catch (IOException ex) {
+                if (attempt == MAX_ATTEMPTS) {
+                    log.warn("Marketplace revalidation failed for event {} after {} attempts: {}",
+                            event.type(), MAX_ATTEMPTS, ex.getMessage());
+                    return;
+                }
+                log.warn("Marketplace revalidation attempt {} failed for event {}: {}, retrying...",
+                        attempt, event.type(), ex.getMessage());
+            } catch (Exception ex) {
+                log.warn("Marketplace revalidation failed for event {}: {}", event.type(), ex.getMessage());
+                return;
             }
-        } catch (Exception ex) {
-            log.warn("Marketplace revalidation failed for event {}: {}", event.type(), ex.getMessage());
+
+            if (retryDelayMs > 0) {
+                try {
+                    Thread.sleep(retryDelayMs);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 

@@ -1,5 +1,5 @@
 import { env } from '../config/env';
-import { ApiErrorResponse } from '../types/api.types';
+import { ApiErrorMetadata, ApiErrorResponse } from '../types/api.types';
 
 export class ApiException extends Error {
   constructor(
@@ -11,6 +11,71 @@ export class ApiException extends Error {
     super(message || errorData?.message || `HTTP ${status}: ${statusText}`);
     this.name = 'ApiException';
   }
+}
+
+export interface ExtractedMarketplaceError {
+  message: string;
+  code?: string;
+  status?: number;
+  fieldErrors: Record<string, string>;
+  metadata?: ApiErrorMetadata;
+}
+
+export function extractMarketplaceError(
+  error: unknown,
+  fallback = 'Ocurrió un error inesperado. Inténtalo nuevamente.'
+): ExtractedMarketplaceError {
+  if (error instanceof ApiException) {
+    return {
+      message: error.errorData?.message || error.message || fallback,
+      code: error.errorData?.code,
+      status: error.status,
+      fieldErrors: error.errorData?.errors ?? error.errorData?.details ?? {},
+      metadata: error.errorData?.metadata,
+    };
+  }
+
+  if (error && typeof error === 'object') {
+    const errObj = error as {
+      message?: string;
+      code?: string;
+      status?: number;
+      errorData?: ApiErrorResponse;
+      errors?: Record<string, string>;
+      metadata?: ApiErrorMetadata;
+    };
+    if (errObj.errorData) {
+      return {
+        message: errObj.errorData.message || errObj.message || fallback,
+        code: errObj.errorData.code ?? errObj.code,
+        status: errObj.status,
+        fieldErrors: errObj.errorData.errors ?? errObj.errorData.details ?? {},
+        metadata: errObj.errorData.metadata ?? errObj.metadata,
+      };
+    }
+    return {
+      message: errObj.message || fallback,
+      code: errObj.code,
+      status: errObj.status,
+      fieldErrors: errObj.errors ?? {},
+      metadata: errObj.metadata,
+    };
+  }
+
+  return { message: fallback, fieldErrors: {} };
+}
+
+export async function throwApiExceptionFromResponse(
+  res: Response,
+  fallbackMessage: string
+): Promise<never> {
+  const errorData = (await res.json().catch(() => undefined)) as ApiErrorResponse | undefined;
+  throw new ApiException(
+    res.status,
+    res.statusText,
+    errorData,
+    errorData?.message || fallbackMessage
+  );
 }
 
 export function getMaintenanceNotice(error: unknown): string | null {

@@ -216,8 +216,10 @@ export function formatStoreData(store: Partial<PublicStore>) {
 function StoreCardItem({ rawStore }: { rawStore: Partial<PublicStore> }) {
   const store = formatStoreData(rawStore);
   const hasReviews = store.rating !== null && store.reviewsCount !== null;
-  const [bannerError, setBannerError] = useState(false);
-  const [logoError, setLogoError] = useState(false);
+  const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const validBannerUrl = store.bannerUrl && failedBannerUrl !== store.bannerUrl ? store.bannerUrl : null;
+  const validLogoUrl = store.logoUrl && failedLogoUrl !== store.logoUrl ? store.logoUrl : null;
 
   return (
     <div className="w-[84vw] sm:w-[350px] lg:w-[380px] shrink-0 snap-start flex flex-col group">
@@ -229,13 +231,14 @@ function StoreCardItem({ rawStore }: { rawStore: Partial<PublicStore> }) {
         <div className="h-full flex flex-col justify-between bg-white rounded-[12px] border border-stone-200/90 shadow-md group-hover:shadow-xl group-hover:border-stone-400 transition-all duration-300 overflow-hidden relative">
           {/* Top Cover Banner */}
           <div className="aspect-[16/9] w-full relative overflow-hidden bg-gradient-to-br from-[#072720] via-[#061a1c] to-[#02090a]">
-            {store.bannerUrl && !bannerError ? (
+            {validBannerUrl ? (
               <Image
-                src={store.bannerUrl}
+                key={validBannerUrl}
+                src={validBannerUrl}
                 alt={store.name}
                 fill
                 sizes="(max-width: 768px) 85vw, 380px"
-                onError={() => setBannerError(true)}
+                onError={() => setFailedBannerUrl(validBannerUrl)}
                 className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-110 filter brightness-[0.92] group-hover:brightness-100"
               />
             ) : (
@@ -274,13 +277,14 @@ function StoreCardItem({ rawStore }: { rawStore: Partial<PublicStore> }) {
               <div
                 className={`w-13 h-13 sm:w-14 sm:h-14 shrink-0 rounded-2xl ${store.logoBg} text-white flex items-center justify-center shadow-lg font-black text-2xl border-2 border-white group-hover:scale-105 transition-transform duration-300 overflow-hidden`}
               >
-                {store.logoUrl && !logoError ? (
+                {validLogoUrl ? (
                   <Image
-                    src={store.logoUrl}
+                    key={validLogoUrl}
+                    src={validLogoUrl}
                     alt={store.name}
                     width={56}
                     height={56}
-                    onError={() => setLogoError(true)}
+                    onError={() => setFailedLogoUrl(validLogoUrl)}
                     className="w-full h-full object-cover"
                   />
                 ) : (

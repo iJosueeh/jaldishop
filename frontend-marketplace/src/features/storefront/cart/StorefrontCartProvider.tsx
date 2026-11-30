@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useRef, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notify, notifyKeys } from '@/shared/utils/notify';
-import { ApiException } from '@/core/api/apiClient';
+import { ApiException, extractMarketplaceError, getMaintenanceNotice } from '@/core/api/apiClient';
 import { CartItem, ProductItem } from '../types/storefront.types';
 import { cartService, CartResponse } from './services/cartService';
 import { customerSessionService } from './services/customerSessionService';
@@ -129,9 +129,13 @@ export function StorefrontCartProvider({ children }: { children: ReactNode }) {
   }, [cart.error, client]);
 
   const reportError = (reason: unknown, loginAttempt = false) => {
-    const message = !loginAttempt && reason instanceof ApiException && reason.status === 401
-      ? 'Tu sesión terminó. Inicia sesión de nuevo para consultar tu carrito.'
-      : reason instanceof Error ? reason.message : 'No pudimos actualizar tu carrito.';
+    const maintenanceMsg = getMaintenanceNotice(reason);
+    const { message: extractedMsg } = extractMarketplaceError(reason, 'No pudimos actualizar tu carrito.');
+    const message = maintenanceMsg
+      ? maintenanceMsg
+      : !loginAttempt && reason instanceof ApiException && reason.status === 401
+        ? 'Tu sesión terminó. Inicia sesión de nuevo para consultar tu carrito.'
+        : extractedMsg;
     if (!loginAttempt && reason instanceof ApiException && reason.status === 401) {
       client.setQueryData(['customer-session'], { authenticated: false });
       client.removeQueries({ queryKey: ['customer-cart'] });
@@ -210,7 +214,11 @@ export function StorefrontCartProvider({ children }: { children: ReactNode }) {
   return <CartContext.Provider value={{ items, count: data?.totalItems || 0, subtotal: Number(data?.totalAmount || 0), currency: data?.currency || 'PEN',
     storeName: store?.name || 'esta tienda', store, recentStores, authenticated, pending,
     loading: session.isPending || (authenticated && !!store && cart.isFetching),
-    error: error || (requestError instanceof ApiException && requestError.status === 401 ? 'Tu sesión terminó. Inicia sesión de nuevo.' : requestError ? 'No pudimos consultar tu carrito. Vuelve a intentarlo.' : null),
+    error: error || (requestError instanceof ApiException && requestError.status === 401
+      ? 'Tu sesión terminó. Inicia sesión de nuevo.'
+      : requestError
+        ? (getMaintenanceNotice(requestError) || extractMarketplaceError(requestError, 'No pudimos consultar tu carrito. Vuelve a intentarlo.').message)
+        : null),
     loginRequired, selectStore, removeStoreFromHistory, changeQuantity,
     removeItem: (variantId: string) => mutate((id) => cartService.remove(id, variantId)),
     clear: () => mutate(cartService.clear),

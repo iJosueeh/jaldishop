@@ -46,6 +46,7 @@ export class LocationPickerMapComponent {
   // Signal Inputs declarativos
   readonly latitude = input<number | null | undefined>(null);
   readonly longitude = input<number | null | undefined>(null);
+  readonly accuracyMeters = input<number | null | undefined>(null);
   readonly radiusKm = input<number | null | undefined>(null);
   readonly initialSearchQuery = input<string | null | undefined>(null);
   readonly interactive = input<boolean>(true);
@@ -65,6 +66,7 @@ export class LocationPickerMapComponent {
   private map: L.Map | null = null;
   private marker: L.Marker | null = null;
   private circle: L.Circle | null = null;
+  private accuracyCircle: L.Circle | null = null;
   private isReady = false;
 
   private readonly DEFAULT_LAT = -12.046374;
@@ -109,12 +111,23 @@ export class LocationPickerMapComponent {
     effect(() => {
       const lat = this.latitude();
       const lng = this.longitude();
+      const acc = this.accuracyMeters();
       if (this.isReady && typeof lat === 'number' && typeof lng === 'number') {
+        this.updateAccuracyCircle(lat, lng, acc);
         const isExternalUpdate = lat !== this.lastEmittedLat || lng !== this.lastEmittedLng;
         if (isExternalUpdate) {
-          this.setMarker(lat, lng, true);
-          this.fetchReverseGeocode(lat, lng);
+          const targetZoom = this.resolveZoomForAccuracy(acc);
+          this.setMarker(lat, lng, true, targetZoom);
+          // Evitar sobrescribir el buscador con una calle errónea cuando el GPS es aproximado (>150m)
+          if (acc == null || acc <= 150) {
+            this.fetchReverseGeocode(lat, lng);
+          } else if (acc > 1500 && this.initialSearchQuery()?.trim() && this.initialSearchQuery()!.trim().length >= 4) {
+            // Si es geolocalización por IP (>1500m) y ya escribió su dirección, centrar en esa dirección
+            this.searchTypedAddress();
+          }
         }
+      } else if (this.isReady) {
+        this.updateAccuracyCircle(null, null, null);
       }
     });
 
@@ -198,6 +211,7 @@ export class LocationPickerMapComponent {
         const fixedLng = Number(lng.toFixed(6));
         this.lastEmittedLat = fixedLat;
         this.lastEmittedLng = fixedLng;
+        this.updateAccuracyCircle(null, null, null);
         this.setMarker(fixedLat, fixedLng, false);
         this.showResults.set(false);
         this.coordinatesChange.emit({
@@ -253,12 +267,20 @@ export class LocationPickerMapComponent {
     this.lastEmittedLng = fixedLng;
     this.searchQuery.set(result.displayName);
     this.showResults.set(false);
-    this.setMarker(fixedLat, fixedLng, true);
+    this.updateAccuracyCircle(null, null, null);
+    this.setMarker(fixedLat, fixedLng, true, 17);
     this.coordinatesChange.emit({
       lat: fixedLat,
       lng: fixedLng,
     });
     this.addressSelected.emit(result);
+  }
+
+  searchTypedAddress(): void {
+    const typed = this.initialSearchQuery()?.trim();
+    if (!typed || typed.length < 3) return;
+    this.searchQuery.set(typed);
+    this.onSearchSubmit();
   }
 
   clearSearch(): void {
@@ -275,7 +297,14 @@ export class LocationPickerMapComponent {
     });
   }
 
-  private setMarker(lat: number, lng: number, animate: boolean): void {
+  private resolveZoomForAccuracy(accuracyMeters: number | null | undefined): number {
+    if (accuracyMeters == null) return 16;
+    if (accuracyMeters <= 150) return 17;
+    if (accuracyMeters <= 500) return 15;
+    return 14;
+  }
+
+  private setMarker(lat: number, lng: number, animate: boolean, targetZoom = 16): void {
     if (!this.map) return;
 
     if (!this.marker) {
@@ -292,6 +321,7 @@ export class LocationPickerMapComponent {
           const fixedLng = Number(pos.lng.toFixed(6));
           this.lastEmittedLat = fixedLat;
           this.lastEmittedLng = fixedLng;
+          this.updateAccuracyCircle(null, null, null);
           this.coordinatesChange.emit({
             lat: fixedLat,
             lng: fixedLng,
@@ -304,7 +334,30 @@ export class LocationPickerMapComponent {
     }
 
     if (animate) {
-      this.map.flyTo([lat, lng], 16, { duration: 0.8 });
+      this.map.flyTo([lat, lng], targetZoom, { duration: 0.8 });
+    }
+  }
+
+  private updateAccuracyCircle(
+    lat: number | null | undefined,
+    lng: number | null | undefined,
+    accuracyMeters: number | null | undefined,
+  ): void {
+    if (!this.map) return;
+
+    if (this.accuracyCircle) {
+      this.map.removeLayer(this.accuracyCircle);
+      this.accuracyCircle = null;
+    }
+
+    if (lat != null && lng != null && accuracyMeters != null && accuracyMeters > 30) {
+      this.accuracyCircle = L.circle([lat, lng], {
+        radius: accuracyMeters,
+        color: '#0284c7',
+        fillColor: '#0284c7',
+        fillOpacity: 0.12,
+        weight: 1.5,
+      }).addTo(this.map);
     }
   }
 

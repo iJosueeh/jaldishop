@@ -97,4 +97,46 @@ describe('ErrorHandlerService', () => {
     expect(normalized.code).toBe('UNKNOWN_ERROR');
     expect(normalized.fieldErrors).toEqual({});
   });
+
+  it('debe ser idempotente al recibir un NormalizedApiError y preservar metadata', () => {
+    const httpError = new HttpErrorResponse({
+      status: 409,
+      error: {
+        code: 'USER_HAS_OPERATIONAL_HISTORY',
+        message: 'Este usuario tiene historial operativo.',
+        errors: null,
+        metadata: {
+          suggestedAction: 'SUSPEND',
+          blockingReason: 'OPERATIONAL_HISTORY',
+          currentStatus: 'ACTIVE',
+        },
+      },
+    });
+
+    const first = service.normalize(httpError);
+    const second = service.normalize(first);
+
+    expect(second).toBe(first);
+    expect(second.status).toBe(409);
+    expect(second.code).toBe('USER_HAS_OPERATIONAL_HISTORY');
+    expect(second.message).toBe('Este usuario tiene historial operativo.');
+    expect(second.metadata?.suggestedAction).toBe('SUSPEND');
+  });
+
+  it('debe preservar message y errors cuando el backend no envía code', () => {
+    const error = new HttpErrorResponse({
+      status: 400,
+      error: {
+        message: 'Datos inválidos',
+        errors: { email: 'Correo inválido' },
+      },
+    });
+
+    const normalized = service.normalize(error);
+
+    expect(normalized.status).toBe(400);
+    expect(normalized.code).toBe('VALIDATION_ERROR');
+    expect(normalized.message).toBe('Datos inválidos');
+    expect(normalized.fieldErrors).toEqual({ email: 'Correo inválido' });
+  });
 });

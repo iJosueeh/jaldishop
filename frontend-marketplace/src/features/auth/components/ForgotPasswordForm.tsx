@@ -15,6 +15,7 @@ import {
 import { Button } from '@/shared/components/ui/Button';
 import { JaldiShopLogo } from '@/shared/components/ui/JaldiShopLogo';
 import { customerAuthService } from '../services/customerAuthService';
+import { mapAuthErrorMessage } from '../utils/authErrors';
 import { validateEmailField } from '../utils/validation';
 
 export function ForgotPasswordForm() {
@@ -47,10 +48,10 @@ export function ForgotPasswordForm() {
       // Always transition to success view to prevent account enumeration
       setIsSubmittedSuccess(true);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Ocurrió un error inesperado al solicitar el restablecimiento.';
+      const message = mapAuthErrorMessage(
+        err,
+        'Ocurrió un error inesperado al solicitar el restablecimiento.'
+      );
       setErrorMessage(message);
     } finally {
       setIsSubmitting(false);

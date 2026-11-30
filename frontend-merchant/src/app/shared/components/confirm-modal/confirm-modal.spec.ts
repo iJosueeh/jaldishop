@@ -98,4 +98,25 @@ describe('ConfirmModal', () => {
     vi.advanceTimersByTime(250);
     expect(cancelled).toBe(true);
   });
+
+  it('debe acoplar el host a document.body al abrir y restaurarlo al cerrar', () => {
+    const wrapper = document.createElement('div');
+    const closedFixture = TestBed.createComponent(ConfirmModal);
+    wrapper.appendChild(closedFixture.nativeElement);
+    document.body.appendChild(wrapper);
+
+    closedFixture.componentRef.setInput('isOpen', false);
+    closedFixture.detectChanges();
+    expect(closedFixture.nativeElement.parentNode).toBe(wrapper);
+
+    closedFixture.componentRef.setInput('isOpen', true);
+    closedFixture.detectChanges();
+    expect(closedFixture.nativeElement.parentNode).toBe(document.body);
+
+    closedFixture.componentInstance.onCancel();
+    vi.advanceTimersByTime(250);
+    expect(closedFixture.nativeElement.parentNode).toBe(wrapper);
+
+    wrapper.remove();
+  });
 });

@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AdminService } from '../../../core/services/admin.service';
 import { AuthService } from '../../../core/services/auth-service';
 import { ToastService } from '../../../core/services/toast.service';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 import { InvalidationBusService } from '../../../core/services/invalidation-bus.service';
 import { ConfirmModal } from '../../../shared/components/confirm-modal/confirm-modal';
 import {
@@ -322,8 +323,8 @@ export class AdminReconciliation implements OnInit {
       },
       error: (err) => {
         this.isInvestigating.set(false);
-        const msg = err.error?.message || 'Error al comunicarse con la pasarela.';
-        this.toast.error(msg, 'Fallo de Investigación');
+        const { summary } = extractApiErrorMessage(err, 'Error al comunicarse con la pasarela.');
+        this.toast.error(summary, 'Fallo de Investigación');
       },
     });
   }
@@ -366,8 +367,8 @@ export class AdminReconciliation implements OnInit {
       },
       error: (err) => {
         this.isReconciling.set(false);
-        const msg = err.error?.message || 'No fue posible conciliar la orden.';
-        this.toast.error(msg, 'Error de Conciliación');
+        const { summary } = extractApiErrorMessage(err, 'No fue posible conciliar la orden.');
+        this.toast.error(summary, 'Error de Conciliación');
       },
     });
   }

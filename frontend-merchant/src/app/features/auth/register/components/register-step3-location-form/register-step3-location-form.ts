@@ -1,4 +1,4 @@
-import { Component, inject, input, OnInit, output } from '@angular/core';
+import { Component, inject, input, OnInit, output, signal } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -44,6 +44,7 @@ export class RegisterStep3LocationForm implements OnInit {
 
   readonly isLocating = this.geoService.isLocating;
   readonly geoError = this.geoService.errorMessage;
+  readonly gpsAccuracyMeters = signal<number | null>(null);
 
   readonly step3Form: FormGroup = this.fb.group(
     {
@@ -73,6 +74,7 @@ export class RegisterStep3LocationForm implements OnInit {
   async onUseCurrentLocation(): Promise<void> {
     try {
       const pos = await this.geoService.getCurrentPosition();
+      this.gpsAccuracyMeters.set(pos.accuracy ?? null);
       this.step3Form.patchValue({
         latitude: Number(pos.latitude.toFixed(6)),
         longitude: Number(pos.longitude.toFixed(6)),
@@ -84,6 +86,8 @@ export class RegisterStep3LocationForm implements OnInit {
   }
 
   onCoordinatesChange(coords: { lat: number; lng: number }): void {
+    this.geoService.cancel();
+    this.gpsAccuracyMeters.set(null);
     this.step3Form.patchValue({
       latitude: Number(coords.lat.toFixed(6)),
       longitude: Number(coords.lng.toFixed(6)),

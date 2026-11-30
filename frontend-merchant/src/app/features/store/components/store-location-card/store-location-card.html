@@ -97,6 +97,7 @@
       <app-location-picker-map
         [latitude]="form().get('latitude')?.value ?? null"
         [longitude]="form().get('longitude')?.value ?? null"
+        [accuracyMeters]="gpsAccuracyMeters()"
         [radiusKm]="deliveryRadiusKm() ?? null"
         [initialSearchQuery]="form().get('address')?.value ?? null"
         (coordinatesChange)="onCoordinatesChange($event)"

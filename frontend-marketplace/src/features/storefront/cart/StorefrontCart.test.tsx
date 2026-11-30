@@ -20,6 +20,12 @@ vi.mock('./services/cartService', () => ({
 vi.mock('./services/customerSessionService', () => ({
   customerSessionService: { get: vi.fn(), login: vi.fn(), logout: vi.fn() },
 }));
+vi.mock('@/features/customer/hooks/useCustomerFavorites', () => ({
+  useCustomerFavorites: () => ({
+    isFavorite: () => false,
+    toggleFavorite: vi.fn(),
+  }),
+}));
 vi.mock('../services/storeService', () => ({
   storeService: {
     getStoreBySlugClient: vi.fn().mockResolvedValue({

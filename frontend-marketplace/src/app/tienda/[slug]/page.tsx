@@ -9,6 +9,7 @@ import { StorefrontHero } from '@/features/storefront/components/StorefrontHero'
 import { CatalogContainer } from '@/features/storefront/components/CatalogContainer';
 import { StoreLocationMap } from '@/features/storefront/components/map';
 import { Container } from '@/shared/components/ui/Container';
+import { FocusRefreshOnReturn } from '@/shared/components/FocusRefreshOnReturn';
 
 interface StorefrontPageProps {
   params: Promise<{
@@ -236,6 +237,7 @@ export default async function StorefrontPage({ params }: StorefrontPageProps) {
         <span className="mx-2 text-stone-300">·</span>
         <Link href="/privacidad" className="hover:text-stone-800 transition-colors">Privacidad</Link>
       </footer>
+      <FocusRefreshOnReturn />
     </div>
   );
 }

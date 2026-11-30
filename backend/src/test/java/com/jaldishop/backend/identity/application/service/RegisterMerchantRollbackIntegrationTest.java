@@ -210,7 +210,7 @@ class RegisterMerchantRollbackIntegrationTest {
                 true
         );
 
-        AuthResult result = registerMerchantService.execute(command);
+        AuthResult result = registerMerchantService.execute(command, true);
 
         assertNotNull(result);
         assertEquals(EMAIL_OWNER, result.email());
@@ -262,7 +262,7 @@ class RegisterMerchantRollbackIntegrationTest {
 
         ConflictException exception = assertThrows(
                 ConflictException.class,
-                () -> registerMerchantService.execute(command)
+                () -> registerMerchantService.execute(command, true)
         );
         assertEquals("STORE_SLUG_ALREADY_EXISTS", exception.getCode());
 

@@ -195,6 +195,8 @@
           <app-location-picker-map
             [latitude]="step3Form.get('latitude')?.value"
             [longitude]="step3Form.get('longitude')?.value"
+            [accuracyMeters]="gpsAccuracyMeters()"
+            [initialSearchQuery]="step3Form.get('address')?.value ?? null"
             (coordinatesChange)="onCoordinatesChange($event)"
             (addressSelected)="onAddressSelected($event)"
           />

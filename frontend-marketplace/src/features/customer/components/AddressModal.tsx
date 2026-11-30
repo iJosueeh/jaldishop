@@ -271,13 +271,18 @@ export function AddressModal({
     const geo = loc.geocodingResult;
     if (!geo) return;
 
-    const detectedStreet = geo.road
-      ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
-      : geo.displayName.split(',')[0]?.trim();
+    const isCoarseGps =
+      loc.source === 'GPS' && loc.accuracyMeters != null && loc.accuracyMeters > 150;
 
-    if (detectedStreet && (!addressLine.trim() || streetAutoFilledRef.current)) {
-      streetAutoFilledRef.current = true;
-      setAddressLine(detectedStreet);
+    if (!isCoarseGps) {
+      const detectedStreet = geo.road
+        ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
+        : geo.displayName.split(',')[0]?.trim();
+
+      if (detectedStreet && (!addressLine.trim() || streetAutoFilledRef.current)) {
+        streetAutoFilledRef.current = true;
+        setAddressLine(detectedStreet);
+      }
     }
 
     const match = matchUbigeoFromGeocoding(geo);

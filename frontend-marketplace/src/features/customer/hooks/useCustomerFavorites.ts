@@ -4,15 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { customerFavoriteService } from '../services/customerFavoriteService';
 import { FavoriteProductSummary } from '../types/customer.types';
+import { useCustomerSession } from './useCustomerSession';
 
 export const CUSTOMER_FAVORITES_QUERY_KEY = ['customer-favorites'];
 
 export function useCustomerFavorites() {
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useCustomerSession();
 
   const query = useQuery({
     queryKey: CUSTOMER_FAVORITES_QUERY_KEY,
     queryFn: customerFavoriteService.getFavoriteProducts,
+    enabled: isAuthenticated,
     staleTime: 1000 * 60 * 2, // 2 minutes fresh cache
     gcTime: 1000 * 60 * 10,
     retry: 1,

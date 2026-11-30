@@ -28,8 +28,10 @@ export function MarketplaceStoreCard({
   layout = 'grid',
 }: MarketplaceStoreCardProps) {
   const store = formatStoreData(rawStore);
-  const [bannerError, setBannerError] = useState(false);
-  const [logoError, setLogoError] = useState(false);
+  const [failedBannerUrl, setFailedBannerUrl] = useState<string | null>(null);
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const validBannerUrl = store.bannerUrl && failedBannerUrl !== store.bannerUrl ? store.bannerUrl : null;
+  const validLogoUrl = store.logoUrl && failedLogoUrl !== store.logoUrl ? store.logoUrl : null;
 
   const isActive = rawStore.status === 'ACTIVE';
   const hasReviews = store.rating !== null && store.reviewsCount !== null;
@@ -54,9 +56,10 @@ export function MarketplaceStoreCard({
           isList ? 'aspect-[16/9] md:aspect-auto md:w-64' : 'aspect-[16/9] w-full'
         )}
       >
-        {store.bannerUrl && !bannerError ? (
+        {validBannerUrl ? (
           <Image
-            src={store.bannerUrl}
+            key={validBannerUrl}
+            src={validBannerUrl}
             alt={store.name}
             fill
             loading="lazy"
@@ -65,7 +68,7 @@ export function MarketplaceStoreCard({
                 ? '(max-width: 768px) 100vw, 256px'
                 : '(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw'
             }
-            onError={() => setBannerError(true)}
+            onError={() => setFailedBannerUrl(validBannerUrl)}
             className="object-cover group-hover:scale-105 transition-transform duration-500"
           />
         ) : (
@@ -93,14 +96,15 @@ export function MarketplaceStoreCard({
           {/* Logo/Initial + Name + Live Status */}
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl overflow-hidden shrink-0 border border-stone-200/80 bg-[#072720] text-[#36f4a4] flex items-center justify-center font-bold text-base shadow-xs">
-              {store.logoUrl && !logoError ? (
+              {validLogoUrl ? (
                 <Image
-                  src={store.logoUrl}
+                  key={validLogoUrl}
+                  src={validLogoUrl}
                   alt={`Logo de ${store.name}`}
                   width={48}
                   height={48}
                   loading="lazy"
-                  onError={() => setLogoError(true)}
+                  onError={() => setFailedLogoUrl(validLogoUrl)}
                   className="w-full h-full object-cover"
                 />
               ) : (

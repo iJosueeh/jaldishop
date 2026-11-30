@@ -25,7 +25,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { AuthService } from '../../../core/services/auth-service';
 import { timeout, TimeoutError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { extractApiErrorMessage } from '../../../core/utils/error.utils';
 
 export const RESET_TOKEN_REGEX = /^[A-Za-z0-9_-]{43}$/;
 
@@ -168,44 +168,47 @@ export class ResetPassword implements OnInit {
             return;
           }
 
-          if (err instanceof HttpErrorResponse) {
-            if (err.status === 0) {
-              this.errorMessage.set(
-                'No se pudo conectar con el servidor. Revisa tu conexión a internet o intenta en un momento.',
-              );
-              return;
-            }
+          const extracted = extractApiErrorMessage(
+            err,
+            'No fue posible restablecer la contraseña. Intenta nuevamente.',
+          );
 
-            if (err.status === 422 || err.error?.code === 'INVALID_PASSWORD_RESET_TOKEN') {
-              this.isTokenInvalid.set(true);
-              this.token.set(null);
-              return;
-            }
-
-            if (err.status === 400) {
-              this.errorMessage.set(
-                err.error?.message ||
-                  'La contraseña ingresada no cumple con los requisitos del servidor.',
-              );
-              return;
-            }
-
-            if (err.status === 429) {
-              this.errorMessage.set(
-                'Has alcanzado el límite de intentos de restablecimiento. Por favor, espera unos minutos antes de reintentar.',
-              );
-              return;
-            }
-
-            if (err.status >= 500) {
-              this.errorMessage.set(
-                'El servidor experimentó un inconveniente temporal. Por favor, reintenta en breve.',
-              );
-              return;
-            }
+          if (extracted.status === 0) {
+            this.errorMessage.set(
+              'No se pudo conectar con el servidor. Revisa tu conexión a internet o intenta en un momento.',
+            );
+            return;
           }
 
-          this.errorMessage.set('No fue posible restablecer la contraseña. Intenta nuevamente.');
+          if (extracted.status === 422 || extracted.code === 'INVALID_PASSWORD_RESET_TOKEN') {
+            this.isTokenInvalid.set(true);
+            this.token.set(null);
+            return;
+          }
+
+          if (extracted.status === 400) {
+            this.errorMessage.set(
+              extracted.summary ||
+                'La contraseña ingresada no cumple con los requisitos del servidor.',
+            );
+            return;
+          }
+
+          if (extracted.status === 429) {
+            this.errorMessage.set(
+              'Has alcanzado el límite de intentos de restablecimiento. Por favor, espera unos minutos antes de reintentar.',
+            );
+            return;
+          }
+
+          if (extracted.status !== undefined && extracted.status >= 500) {
+            this.errorMessage.set(
+              'El servidor experimentó un inconveniente temporal. Por favor, reintenta en breve.',
+            );
+            return;
+          }
+
+          this.errorMessage.set(extracted.summary);
         },
       });
   }

@@ -29,12 +29,18 @@ export function AnnouncementBar({ onVisibilityChange }: AnnouncementBarProps) {
 
   useEffect(() => {
     let active = true;
+    let lastFetchAt = 0;
 
-    const loadBanner = () => {
+    const loadBanner = (force = false) => {
       if (typeof document !== 'undefined' && document.hidden) {
         return;
       }
-      fetch('/api/marketplace/active-banner', { cache: 'no-store' })
+      const now = Date.now();
+      if (!force && now - lastFetchAt < POLL_INTERVAL_MS) {
+        return;
+      }
+      lastFetchAt = now;
+      fetch('/api/marketplace/active-banner')
         .then((res) => (res.ok ? res.json() : { active: false }))
         .then((json: ActiveBannerData) => {
           if (!active) return;
@@ -60,8 +66,8 @@ export function AnnouncementBar({ onVisibilityChange }: AnnouncementBarProps) {
       }
     };
 
-    loadBanner();
-    const intervalId = setInterval(loadBanner, POLL_INTERVAL_MS);
+    loadBanner(true);
+    const intervalId = setInterval(() => loadBanner(), POLL_INTERVAL_MS);
     window.addEventListener('focus', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 

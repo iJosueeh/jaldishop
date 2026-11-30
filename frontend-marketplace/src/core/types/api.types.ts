@@ -2,6 +2,13 @@
  * JaldiShop API Types and Data Transfer Contracts
  */
 
+export interface ApiErrorMetadata {
+  suggestedAction?: 'DEACTIVATE' | 'SUSPEND' | string;
+  currentStatus?: string;
+  blockingReason?: string;
+  [key: string]: unknown;
+}
+
 export interface ApiErrorResponse {
   timestamp?: string;
   status?: number;
@@ -11,6 +18,7 @@ export interface ApiErrorResponse {
   path?: string;
   details?: Record<string, string>;
   errors?: Record<string, string>;
+  metadata?: ApiErrorMetadata;
 }
 
 export interface PublicStoreDto {

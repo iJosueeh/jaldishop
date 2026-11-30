@@ -80,6 +80,40 @@ describe('ProductService', () => {
     expect(service.totalCount()).toBe(3);
   });
 
+  it('should resolve categoryName when categories load before or after products', () => {
+    const rawProducts = mockProducts.map(({ categoryName: _ignored, ...rest }) => rest);
+
+    service.loadProducts(mockStoreId).subscribe();
+    const prodReq = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/products`);
+    prodReq.flush(rawProducts);
+
+    expect(service.products()[0].categoryName).toBeUndefined();
+
+    service.loadCategories(mockStoreId).subscribe();
+    const catReq = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/categories`);
+    catReq.flush([
+      { id: 'cat-1', name: 'Tortas & Pasteles', displayOrder: 1, status: 'ACTIVE' },
+      { id: 'cat-2', name: 'Alfajores & Dulces', displayOrder: 2, status: 'ACTIVE' },
+    ]);
+
+    expect(service.products().map((p) => p.categoryName)).toEqual([
+      'Tortas & Pasteles',
+      'Alfajores & Dulces',
+      'Tortas & Pasteles',
+    ]);
+
+    // Also verify when categories are already loaded before forceRefresh
+    service.loadProducts(mockStoreId, true).subscribe((refreshed) => {
+      expect(refreshed.map((p) => p.categoryName)).toEqual([
+        'Tortas & Pasteles',
+        'Alfajores & Dulces',
+        'Tortas & Pasteles',
+      ]);
+    });
+    const refreshReq = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/products`);
+    refreshReq.flush(rawProducts);
+  });
+
   it('should return cached products without extra HTTP call if loaded', () => {
     service.loadProducts(mockStoreId).subscribe();
     const req = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/products`);

@@ -2,11 +2,12 @@ export interface ApiErrorMetadata {
     suggestedAction?: 'DEACTIVATE' | 'SUSPEND' | string;
     currentStatus?: string;
     blockingReason?: string;
+    [key: string]: unknown;
 }
 
 export interface ApiError {
-    code: string;
-    message: string;
+    code?: string;
+    message?: string;
     errors?: Record<string, string>;
     metadata?: ApiErrorMetadata;
 }

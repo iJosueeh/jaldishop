@@ -88,14 +88,18 @@ public class RegisterCustomerService {
         Instant expiresAt = now.plus(VERIFICATION_TOKEN_TTL);
         verificationRepository.replaceToken(saved.getId(), tokens.hash(rawToken), expiresAt, now);
 
-        scheduleVerificationMail(saved.getEmail(), saved.getFirstName(), rawToken, expiresAt);
+        scheduleVerificationMail(saved.getEmail(), saved.getFirstName(), rawToken, expiresAt, registerCustomerCommand.origin());
         return saved;
     }
 
-    private void scheduleVerificationMail(String recipientEmail, String firstName, String rawToken, Instant expiresAt) {
+    private void scheduleVerificationMail(String recipientEmail, String firstName, String rawToken, Instant expiresAt, String origin) {
         Runnable dispatch = () -> executor.execute(() -> {
             try {
-                verificationMail.sendVerification(recipientEmail, firstName, rawToken, expiresAt);
+                if (origin != null && !origin.isBlank()) {
+                    verificationMail.sendVerification(recipientEmail, firstName, rawToken, expiresAt, origin);
+                } else {
+                    verificationMail.sendVerification(recipientEmail, firstName, rawToken, expiresAt);
+                }
             } catch (RuntimeException failure) {
                 log.warn("No se pudo enviar el correo de verificación tras el registro.");
             }
