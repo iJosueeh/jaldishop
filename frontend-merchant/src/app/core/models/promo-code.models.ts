@@ -19,6 +19,7 @@ export interface PromoCode {
   endsAt: string | null;
   active: boolean;
   showInBanner: boolean;
+  showInStorefront: boolean;
   bannerText: string | null;
   createdAt: string;
   updatedAt: string;
@@ -35,6 +36,7 @@ export interface UpsertPromoCodePayload {
   endsAt?: string | null;
   active: boolean;
   showInBanner?: boolean;
+  showInStorefront?: boolean;
   bannerText?: string | null;
 }
 

@@ -26,6 +26,7 @@ describe('PromoCodesManager', () => {
     endsAt: null,
     active: true,
     showInBanner: false,
+    showInStorefront: false,
     bannerText: null,
     createdAt: '2026-10-01T10:00:00Z',
     updatedAt: '2026-10-01T10:00:00Z',
@@ -43,7 +44,9 @@ describe('PromoCodesManager', () => {
       listGlobal: vi.fn().mockReturnValue(of([])),
       listByStore: vi.fn().mockReturnValue(of([samplePromo])),
       createStore: vi.fn().mockReturnValue(of(samplePromo)),
+      createForStore: vi.fn().mockReturnValue(of(samplePromo)),
       updateStore: vi.fn().mockReturnValue(of(samplePromo)),
+      updateForStore: vi.fn().mockReturnValue(of(samplePromo)),
       toggleStore: vi.fn().mockReturnValue(of({ ...samplePromo, active: false })),
       toggleForStore: vi.fn().mockReturnValue(of({ ...samplePromo, active: false })),
       deleteForStore: vi.fn().mockReturnValue(of(void 0)),
@@ -113,5 +116,23 @@ describe('PromoCodesManager', () => {
     component.confirmDeletePromo();
     expect(component.promoToDelete()).toBeNull();
     expect(component.errorMessage()).toBeTruthy();
+  });
+
+  it('debe enviar showInStorefront en modo MERCHANT al crear cupón', () => {
+    component.openCreateModal();
+    component.formCode.set('TIENDA20');
+    component.formDiscountValue.set('20');
+    component.formShowInStorefront.set(true);
+
+    component.submitForm();
+
+    expect(promoServiceMock.createForStore).toHaveBeenCalledWith(
+      'store-1',
+      expect.objectContaining({
+        code: 'TIENDA20',
+        showInBanner: false,
+        showInStorefront: true,
+      }),
+    );
   });
 });

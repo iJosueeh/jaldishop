@@ -2,17 +2,29 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileInfoCard } from './profile-info-card';
 import { FormControl, FormGroup } from '@angular/forms';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { SettingsService } from '../../../../core/services/settings.service';
+import { ProfileService } from '../../../../core/services/profile.service';
 
 describe('ProfileInfoCard', () => {
   let component: ProfileInfoCard;
   let fixture: ComponentFixture<ProfileInfoCard>;
   let settingsService: SettingsService;
+  let profileServiceMock: any;
 
   beforeEach(async () => {
+    profileServiceMock = {
+      requestEmailChange: vi.fn().mockReturnValue(of({ pendingEmail: 'nuevo@comercio.com' })),
+      resendEmailChange: vi.fn().mockReturnValue(of({ pendingEmail: 'nuevo@comercio.com' })),
+      cancelEmailChange: vi.fn().mockReturnValue(of(void 0)),
+    };
+
     await TestBed.configureTestingModule({
       imports: [ProfileInfoCard],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        { provide: ProfileService, useValue: profileServiceMock },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ProfileInfoCard);
@@ -59,5 +71,23 @@ describe('ProfileInfoCard', () => {
 
     component.onToggleCapacityAlert(true);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ lowStockVisualAlert: true }));
+  });
+
+  it('debe solicitar cambio de correo cuando los datos son válidos', () => {
+    fixture.componentRef.setInput('email', 'actual@comercio.com');
+    component.newEmail.set('nuevo@comercio.com');
+    component.currentPassword.set('Secret123');
+
+    component.submitEmailChange();
+
+    expect(profileServiceMock.requestEmailChange).toHaveBeenCalledWith({
+      newEmail: 'nuevo@comercio.com',
+      currentPassword: 'Secret123',
+    });
+  });
+
+  it('debe cancelar solicitud pendiente de correo', () => {
+    component.cancelEmailChange();
+    expect(profileServiceMock.cancelEmailChange).toHaveBeenCalled();
   });
 });

@@ -2,7 +2,12 @@ import { HttpClient } from '@angular/common/http';
 import { computed, DestroyRef, inject, Service, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
-import { UpdateUserProfileRequest, UserProfile } from '../models/user-profile.models';
+import {
+  EmailChangeStatusResponse,
+  RequestEmailChangeRequest,
+  UpdateUserProfileRequest,
+  UserProfile,
+} from '../models/user-profile.models';
 import {
   Observable,
   tap,
@@ -148,6 +153,43 @@ export class ProfileService {
         return throwError(() => error);
       }),
     );
+  }
+
+  requestEmailChange(payload: RequestEmailChangeRequest): Observable<EmailChangeStatusResponse> {
+    return this.http.post<EmailChangeStatusResponse>(`${this.baseUrl}/me/email-change`, payload).pipe(
+      tap((res) => {
+        const previous = this.currentProfile();
+        if (previous) {
+          this.currentProfile.set({ ...previous, pendingEmail: res.pendingEmail });
+        }
+      }),
+    );
+  }
+
+  resendEmailChange(): Observable<EmailChangeStatusResponse> {
+    return this.http.post<EmailChangeStatusResponse>(`${this.baseUrl}/me/email-change/resend`, {}).pipe(
+      tap((res) => {
+        const previous = this.currentProfile();
+        if (previous) {
+          this.currentProfile.set({ ...previous, pendingEmail: res.pendingEmail });
+        }
+      }),
+    );
+  }
+
+  cancelEmailChange(): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/me/email-change`).pipe(
+      tap(() => {
+        const previous = this.currentProfile();
+        if (previous) {
+          this.currentProfile.set({ ...previous, pendingEmail: null });
+        }
+      }),
+    );
+  }
+
+  confirmEmailChange(token: string): Observable<void> {
+    return this.http.post<void>(`${environment.apiUrl}/auth/confirm-email-change`, { token });
   }
 
   clearProfile(): void {

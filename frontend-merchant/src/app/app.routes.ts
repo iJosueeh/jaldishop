@@ -31,6 +31,18 @@ export const routes: Routes = [
       import('./features/auth/verify-email/verify-email').then((m) => m.VerifyEmail),
   },
   {
+    path: 'auth/confirm-email-change',
+    loadComponent: () =>
+      import('./features/auth/confirm-email-change/confirm-email-change').then(
+        (m) => m.ConfirmEmailChange,
+      ),
+  },
+  {
+    path: 'confirm-email-change',
+    redirectTo: 'auth/confirm-email-change',
+    pathMatch: 'full',
+  },
+  {
     path: 'verify-email',
     redirectTo: 'auth/verify-email',
     pathMatch: 'full',

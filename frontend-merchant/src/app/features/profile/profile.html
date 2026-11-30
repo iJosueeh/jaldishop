@@ -89,6 +89,7 @@
       <app-profile-info-card
         [form]="profileForm"
         [email]="profileService.currentProfile()?.email ?? ''"
+        [pendingEmail]="profileService.currentProfile()?.pendingEmail ?? null"
         [isLoading]="profileService.isLoading()"
         (save)="onSaveProfile()"
         (discard)="onDiscard()"
