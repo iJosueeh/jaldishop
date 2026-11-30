@@ -142,9 +142,10 @@
 
               <!-- Lista Acotada de Incidencias -->
               @if (isLoadingCandidates()) {
-                <div class="py-6 px-4 space-y-2">
-                  <div class="h-4 w-3/4 mx-auto rounded bg-surface-container-high skeleton-shimmer"></div>
-                  <div class="h-3 w-1/2 mx-auto rounded bg-surface-container-high skeleton-shimmer"></div>
+                <div class="skeleton-container py-6 px-4 space-y-2" role="status" aria-busy="true" aria-label="Cargando incidencias...">
+                  <span class="sr-only">Cargando incidencias...</span>
+                  <div class="h-4 w-3/4 mx-auto rounded bg-surface-container-high skeleton-shimmer" aria-hidden="true"></div>
+                  <div class="h-3 w-1/2 mx-auto rounded bg-surface-container-high skeleton-shimmer" aria-hidden="true"></div>
                 </div>
               } @else if (filteredCandidates().length === 0) {
                 <div class="py-6 text-center text-xs text-on-surface-variant italic">

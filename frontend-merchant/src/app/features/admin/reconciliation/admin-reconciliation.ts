@@ -1,10 +1,12 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AdminService } from '../../../core/services/admin.service';
 import { AuthService } from '../../../core/services/auth-service';
 import { ToastService } from '../../../core/services/toast.service';
+import { InvalidationBusService } from '../../../core/services/invalidation-bus.service';
 import { ConfirmModal } from '../../../shared/components/confirm-modal/confirm-modal';
 import {
   OrderInvestigationResult,
@@ -70,6 +72,20 @@ export interface AuditSessionInvestigation {
 export class AdminReconciliation implements OnInit {
   private readonly adminService = inject(AdminService);
   private readonly toast = inject(ToastService);
+  private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    this.invalidationBus?.cacheInvalidated$
+      ?.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((event) => {
+        if (event.module === 'ADMIN_RECONCILIATION' || event.module === 'ALL') {
+          this.investigationCache.clear();
+          this.loadHistory();
+          this.loadCandidates();
+        }
+      });
+  }
 
   readonly analyticsSummary = this.adminService.analyticsSummary;
   readonly isLoadingAnalytics = this.adminService.isLoadingAnalytics;
@@ -256,6 +272,7 @@ export class AdminReconciliation implements OnInit {
     { result: OrderInvestigationResult; cachedAt: number }
   >();
   private static readonly CACHE_TTL_MS = 60_000;
+  private static readonly MAX_INVESTIGATION_CACHE = 50;
   readonly selectedHistoryItemSummary = signal<AuditSessionInvestigation | null>(null);
   readonly isCachedDiagnostic = signal<boolean>(false);
 
@@ -284,10 +301,17 @@ export class AdminReconciliation implements OnInit {
     this.investigationResult.set(null);
     this.reconciliationResult.set(null);
 
-    this.adminService.investigatePaymentAttempt(id).subscribe({
+    this.adminService.investigatePaymentAttempt(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isInvestigating.set(false);
         this.investigationResult.set(res);
+        if (
+          !this.investigationCache.has(id) &&
+          this.investigationCache.size >= AdminReconciliation.MAX_INVESTIGATION_CACHE
+        ) {
+          const oldest = this.investigationCache.keys().next().value;
+          if (oldest) this.investigationCache.delete(oldest);
+        }
         this.investigationCache.set(id, { result: res, cachedAt: Date.now() });
         const outcome = res.outcome || res.status || 'UNKNOWN';
         this.toast.success(
@@ -319,7 +343,7 @@ export class AdminReconciliation implements OnInit {
 
     this.isReconciling.set(true);
 
-    this.adminService.reconcilePaymentAttempt(id).subscribe({
+    this.adminService.reconcilePaymentAttempt(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.isReconciling.set(false);
         this.investigationCache.delete(id);
@@ -339,9 +363,6 @@ export class AdminReconciliation implements OnInit {
           `Transacción conciliada exitosamente. Orden ${res.orderNumber || res.orderId}.`,
           'Conciliación Exitosa'
         );
-        this.loadHistory();
-        this.loadCandidates();
-        this.adminService.loadAnalyticsSummary().subscribe();
       },
       error: (err) => {
         this.isReconciling.set(false);

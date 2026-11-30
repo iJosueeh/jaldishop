@@ -15,6 +15,8 @@ import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @Transactional
 public class CreateProductService {
@@ -45,15 +47,24 @@ public class CreateProductService {
             throw new ConflictException("PRODUCT_SLUG_ALREADY_EXISTS", "Ya existe un producto con el slug '" + resolvedSlug + "' en esta tienda");
         }
 
+        List<String> resolvedImages = ProductImageUrlUtils.resolveForPersistence(command.images(), command.imageUrl());
+        String primaryImageUrl = (resolvedImages != null && !resolvedImages.isEmpty())
+                ? resolvedImages.get(0)
+                : (command.imageUrl() != null && !command.imageUrl().isBlank() ? command.imageUrl().trim() : null);
+
         Product product = Product.create(
                 command.storeId(),
                 command.categoryId(),
                 command.name().trim(),
                 resolvedSlug,
                 command.description(),
-                command.imageUrl()
+                primaryImageUrl
         );
 
-        return productRepository.save(product);
+        Product saved = productRepository.save(product);
+        if (resolvedImages != null && !resolvedImages.isEmpty()) {
+            productRepository.replaceProductImages(saved.getId(), resolvedImages);
+        }
+        return saved;
     }
 }

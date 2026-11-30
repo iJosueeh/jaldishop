@@ -61,14 +61,26 @@ class AnalyticsServicesTest {
                 .thenReturn(List.of());
         when(analyticsRepository.findCapacityDemand(eq(period), eq(storeId)))
                 .thenReturn(CapacityDemandSummary.of(5, 1));
+        when(analyticsRepository.findMerchantDailySeries(eq(period), eq(storeId)))
+                .thenReturn(List.of(new DailyAnalyticsPoint(LocalDate.of(2026, 10, 1), new BigDecimal("100.00"), new BigDecimal("3.50"), new BigDecimal("96.50"), 2L)));
+        when(analyticsRepository.findMerchantCommissionSummary(eq(period), eq(storeId)))
+                .thenReturn(CommissionSummary.of(new BigDecimal("100.00"), new BigDecimal("3.50"), new BigDecimal("96.50")));
+        when(analyticsRepository.findMerchantDistributions(eq(period), eq(storeId)))
+                .thenReturn(MerchantAnalyticsDistributions.empty());
+        when(analyticsRepository.findMerchantPreviousPeriodSummary(eq(period.previousPeriod()), eq(storeId)))
+                .thenReturn(PreviousPeriodSummary.empty());
 
         MerchantAnalyticsReport report = merchantAnalyticsService.execute(storeId, period);
 
         assertThat(report).isNotNull();
         assertThat(report.storeId()).isEqualTo(storeId);
         assertThat(report.capacityDemand().committedReservationsCount()).isEqualTo(5);
+        assertThat(report.dailySeries()).hasSize(1);
+        assertThat(report.commissions().effectiveCommissionRate()).isEqualByComparingTo("3.50");
         verify(analyticsRepository).findCommercialSummary(period, storeId, null);
         verify(analyticsRepository).findFinancialSummary(period, storeId, null);
+        verify(analyticsRepository).findMerchantDailySeries(period, storeId);
+        verify(analyticsRepository).findMerchantPreviousPeriodSummary(period.previousPeriod(), storeId);
     }
 
     @Test

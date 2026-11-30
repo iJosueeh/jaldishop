@@ -1,11 +1,13 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { AdminService } from '../../../core/services/admin.service';
-import { AdminStoreDetail } from '../../../core/models/admin.models';
+import { AdminStoreDetail, AdminStoreSummary } from '../../../core/models/admin.models';
 import { AdminStoreDrawer } from '../stores/components/admin-store-drawer/admin-store-drawer';
 import { AreaTrendChartComponent, AreaTrendDataPoint } from '../../../shared/components/charts/area-trend-chart/area-trend-chart';
 import { DonutDistributionChartComponent, DonutSegment } from '../../../shared/components/charts/donut-distribution-chart/donut-distribution-chart';
 import { HorizontalBarChartComponent, BarCategoryItem } from '../../../shared/components/charts/horizontal-bar-chart/horizontal-bar-chart';
+import { SkeletonBlockComponent, SkeletonCardGridComponent } from '../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matAnalyticsOutline,
@@ -28,6 +30,8 @@ export type AnalyticsRangePreset = '7D' | '30D' | '90D';
     DonutDistributionChartComponent,
     HorizontalBarChartComponent,
     NgIcon,
+    SkeletonBlockComponent,
+    SkeletonCardGridComponent,
   ],
   providers: [
     provideIcons({
@@ -47,9 +51,15 @@ export type AnalyticsRangePreset = '7D' | '30D' | '90D';
 })
 export class AdminAnalytics implements OnInit {
   readonly adminService = inject(AdminService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly selectedRange = signal<AnalyticsRangePreset>('30D');
-  readonly selectedStore = signal<AdminStoreDetail | null>(null);
+  private readonly selectedStoreSnapshot = signal<AdminStoreDetail | null>(null);
+  readonly selectedStore = computed<AdminStoreDetail | null>(() => {
+    const snap = this.selectedStoreSnapshot();
+    if (!snap) return null;
+    return this.adminService.stores().find((s) => s.id === snap.id) ?? snap;
+  });
   readonly isDrawerOpen = signal<boolean>(false);
 
   // Fechas Computadas
@@ -135,7 +145,10 @@ export class AdminAnalytics implements OnInit {
 
   loadData(): void {
     const { from, to } = this.dateRange();
-    this.adminService.loadAnalyticsSummary(from, to).subscribe();
+    this.adminService
+      .loadAnalyticsSummary(from, to)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   exportPdf(): void {
@@ -146,13 +159,30 @@ export class AdminAnalytics implements OnInit {
   onSelectStoreById(storeId: string): void {
     const found = this.adminService.stores().find((s) => s.id === storeId);
     if (found) {
-      this.selectedStore.set(found);
+      this.selectedStoreSnapshot.set(found);
       this.isDrawerOpen.set(true);
     }
   }
 
+  onDrawerStatusChange(store: AdminStoreSummary): void {
+    if (this.adminService.mutatingStoreIds?.()?.has(store.id)) return;
+    const req$ =
+      store.status === 'ACTIVE'
+        ? this.adminService.suspendStore(store.id)
+        : this.adminService.activateStore(store.id);
+
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => {
+        if (this.selectedStoreSnapshot()?.id === updated.id) {
+          this.selectedStoreSnapshot.set(updated);
+        }
+      },
+      error: () => {},
+    });
+  }
+
   closeDrawer(): void {
     this.isDrawerOpen.set(false);
-    this.selectedStore.set(null);
+    this.selectedStoreSnapshot.set(null);
   }
 }

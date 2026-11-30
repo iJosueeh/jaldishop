@@ -33,11 +33,14 @@ describe('AdminMerchantsFilterBar', () => {
     expect(spy).toHaveBeenCalledWith('');
   });
 
-  it('debe emitir statusChange al cambiar el selector de estado', () => {
+  it('debe emitir statusChange al hacer clic en una pill de estado', () => {
     const spy = vi.spyOn(component.statusChange, 'emit');
-    const selectElement = fixture.nativeElement.querySelector('select');
-    selectElement.value = 'ACTIVE';
-    selectElement.dispatchEvent(new Event('change'));
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="group"] button'),
+    ) as HTMLButtonElement[];
+    const activeButton = buttons.find((b) => b.textContent?.includes('Activos'));
+    expect(activeButton).toBeTruthy();
+    activeButton!.click();
     expect(spy).toHaveBeenCalledWith('ACTIVE');
   });
 });

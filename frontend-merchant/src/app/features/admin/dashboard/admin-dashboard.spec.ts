@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { AdminDashboard } from './admin-dashboard';
 import { AdminService } from '../../../core/services/admin.service';
 import { of } from 'rxjs';
@@ -23,8 +24,10 @@ describe('AdminDashboard', () => {
         activeStores: 1,
       }),
       analyticsSummary: vi.fn().mockReturnValue(null),
-      isLoadingUsers: vi.fn().mockReturnValue(false),
-      isLoadingStores: vi.fn().mockReturnValue(false),
+      isLoadingUsers: signal(false),
+      isLoadingStores: signal(false),
+      initialLoadingUsers: signal(false),
+      initialLoadingStores: signal(false),
       isLoadingAnalytics: vi.fn().mockReturnValue(false),
       isExportingPdf: vi.fn().mockReturnValue(false),
       loadUsers: vi.fn().mockReturnValue(of([])),
@@ -87,6 +90,18 @@ describe('AdminDashboard', () => {
     component.onCloseUserDrawer();
     expect(component.isUserDrawerOpen()).toBe(false);
     expect(component.drawerUser()).toBeNull();
+  });
+
+  it('debe mostrar skeleton en initialLoadingStores y preservar KPIs/salud cuando isLoadingStores revalida en segundo plano', () => {
+    adminServiceMock.initialLoadingStores.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).toBeTruthy();
+
+    adminServiceMock.initialLoadingStores.set(false);
+    adminServiceMock.isLoadingStores.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Usuarios Totales');
   });
 
   it('debe abrir y cerrar la ficha 360 de tienda', () => {

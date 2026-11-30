@@ -1,5 +1,8 @@
 package com.jaldishop.backend.address.domain.model;
 
+import com.jaldishop.backend.shared.domain.CoordinateValidation;
+import com.jaldishop.backend.shared.domain.LocationSource;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Locale;
@@ -21,6 +24,8 @@ public class CustomerAddress {
     private String reference;
     private BigDecimal latitude;
     private BigDecimal longitude;
+    private Integer locationAccuracyMeters;
+    private LocationSource locationSource;
     private boolean isDefault;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -29,6 +34,16 @@ public class CustomerAddress {
                            String streetAddress, String department, String province, String district,
                            String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
                            boolean isDefault, Instant createdAt, Instant updatedAt) {
+        this(id, userId, alias, recipientName, recipientPhone, streetAddress, department, province, district,
+                ubigeoCode, reference, latitude, longitude, null, null, isDefault, createdAt, updatedAt);
+    }
+
+    public CustomerAddress(UUID id, UUID userId, String alias, String recipientName, String recipientPhone,
+                           String streetAddress, String department, String province, String district,
+                           String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
+                           Integer locationAccuracyMeters, LocationSource locationSource,
+                           boolean isDefault, Instant createdAt, Instant updatedAt) {
+        CoordinateValidation.validatePairAndRange(latitude, longitude, locationAccuracyMeters);
         this.id = Objects.requireNonNull(id, "El identificador de la dirección es obligatorio.");
         this.userId = Objects.requireNonNull(userId, "El identificador del usuario es obligatorio.");
         this.alias = Objects.requireNonNull(alias, "El alias es obligatorio.").trim();
@@ -40,8 +55,10 @@ public class CustomerAddress {
         this.district = Objects.requireNonNull(district, "El distrito es obligatorio.").trim();
         this.ubigeoCode = Objects.requireNonNull(ubigeoCode, "El código UBIGEO es obligatorio.").trim();
         this.reference = reference != null ? reference.trim() : null;
-        this.latitude = latitude;
-        this.longitude = longitude;
+        this.latitude = CoordinateValidation.normalizeScale(latitude);
+        this.longitude = CoordinateValidation.normalizeScale(longitude);
+        this.locationAccuracyMeters = locationAccuracyMeters;
+        this.locationSource = locationSource;
         this.isDefault = isDefault;
         this.createdAt = Objects.requireNonNull(createdAt, "La fecha de creación es obligatoria.");
         this.updatedAt = Objects.requireNonNull(updatedAt, "La fecha de actualización es obligatoria.");
@@ -50,6 +67,15 @@ public class CustomerAddress {
     public static CustomerAddress create(UUID userId, String alias, String recipientName, String recipientPhone,
                                          String streetAddress, String department, String province, String district,
                                          String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
+                                         boolean isDefault) {
+        return create(userId, alias, recipientName, recipientPhone, streetAddress, department, province, district,
+                ubigeoCode, reference, latitude, longitude, null, null, isDefault);
+    }
+
+    public static CustomerAddress create(UUID userId, String alias, String recipientName, String recipientPhone,
+                                         String streetAddress, String department, String province, String district,
+                                         String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
+                                         Integer locationAccuracyMeters, LocationSource locationSource,
                                          boolean isDefault) {
         Instant now = Instant.now();
         return new CustomerAddress(
@@ -66,6 +92,8 @@ public class CustomerAddress {
                 reference,
                 latitude,
                 longitude,
+                locationAccuracyMeters,
+                locationSource,
                 isDefault,
                 now,
                 now
@@ -86,6 +114,16 @@ public class CustomerAddress {
                        String streetAddress, String department, String province, String district,
                        String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
                        boolean isDefault) {
+        update(alias, recipientName, recipientPhone, streetAddress, department, province, district,
+                ubigeoCode, reference, latitude, longitude, null, null, isDefault);
+    }
+
+    public void update(String alias, String recipientName, String recipientPhone,
+                       String streetAddress, String department, String province, String district,
+                       String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
+                       Integer locationAccuracyMeters, LocationSource locationSource,
+                       boolean isDefault) {
+        CoordinateValidation.validatePairAndRange(latitude, longitude, locationAccuracyMeters);
         this.alias = Objects.requireNonNull(alias, "El alias es obligatorio.").trim();
         this.recipientName = Objects.requireNonNull(recipientName, "El nombre del destinatario es obligatorio.").trim();
         this.recipientPhone = Objects.requireNonNull(recipientPhone, "El teléfono de contacto es obligatorio.").trim();
@@ -95,8 +133,10 @@ public class CustomerAddress {
         this.district = Objects.requireNonNull(district, "El distrito es obligatorio.").trim();
         this.ubigeoCode = Objects.requireNonNull(ubigeoCode, "El código UBIGEO es obligatorio.").trim();
         this.reference = reference != null ? reference.trim() : null;
-        this.latitude = latitude;
-        this.longitude = longitude;
+        this.latitude = CoordinateValidation.normalizeScale(latitude);
+        this.longitude = CoordinateValidation.normalizeScale(longitude);
+        this.locationAccuracyMeters = locationAccuracyMeters;
+        this.locationSource = locationSource;
         this.isDefault = isDefault;
         this.updatedAt = Instant.now();
     }
@@ -161,6 +201,14 @@ public class CustomerAddress {
 
     public BigDecimal getLongitude() {
         return longitude;
+    }
+
+    public Integer getLocationAccuracyMeters() {
+        return locationAccuracyMeters;
+    }
+
+    public LocationSource getLocationSource() {
+        return locationSource;
     }
 
     public boolean isDefault() {

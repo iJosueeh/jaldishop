@@ -79,26 +79,6 @@ describe('InventoryTable', () => {
     expect(editSpy).toHaveBeenCalledWith(mockItemConfigured);
   });
 
-  it('debe emitir editThreshold al hacer clic en el botón de umbral', () => {
-    fixture.componentRef.setInput('items', [mockItemConfigured]);
-    fixture.detectChanges();
-
-    const editSpy = vi.spyOn(component.editThreshold, 'emit');
-    const button = fixture.nativeElement.querySelector('button[title="Configurar umbral de stock bajo"]') as HTMLButtonElement;
-    expect(button).toBeTruthy();
-
-    button.click();
-    expect(editSpy).toHaveBeenCalledWith(mockItemConfigured);
-  });
-
-  it('debe deshabilitar el botón de umbral si la variante no está configurada', () => {
-    fixture.componentRef.setInput('items', [mockItemNotConfigured]);
-    fixture.detectChanges();
-
-    const button = fixture.nativeElement.querySelector('button[title="Configurar umbral de stock bajo"]') as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-  });
-
   it('debe mostrar estado de error y emitir retry al hacer clic en reintentar', () => {
     fixture.componentRef.setInput('items', []);
     fixture.componentRef.setInput('hasError', true);

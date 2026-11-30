@@ -1,4 +1,12 @@
-<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-sans">
+@if (isLoading()) {
+  <app-skeleton-card-grid
+    variant="kpi"
+    [count]="4"
+    gridClass="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-sans"
+    label="Cargando indicadores globales..."
+  />
+} @else {
+<section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 font-sans data-enter">
   <!-- KPI 1: Total Usuarios -->
   <div class="p-4 sm:p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-2xs flex flex-col justify-between gap-3">
     <div class="flex items-center justify-between">
@@ -102,3 +110,4 @@
     </div>
   </div>
 </section>
+}

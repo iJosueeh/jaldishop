@@ -1,12 +1,14 @@
 import { DatePipe } from '@angular/common';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCheckCircleOutline,
@@ -43,12 +45,16 @@ import { NotificationService } from '../../../../core/services/notification.serv
 export class NotificationCenter implements OnInit {
   private readonly elementRef = inject(ElementRef);
   readonly notificationService = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isOpen = signal<boolean>(false);
 
   ngOnInit(): void {
     // Consulta inicial del conteo de no leídas para pintar el badge sin bloquear el renderizado
-    this.notificationService.getUnreadCount().subscribe();
+    this.notificationService
+      .getUnreadCount()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   togglePanel(): void {
@@ -65,8 +71,14 @@ export class NotificationCenter implements OnInit {
   }
 
   loadNotifications(): void {
-    this.notificationService.getNotifications(0, 20).subscribe();
-    this.notificationService.getUnreadCount().subscribe();
+    this.notificationService
+      .getNotifications(0, 20)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
+    this.notificationService
+      .getUnreadCount()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   onMarkAsRead(notification: Notification, event: Event): void {
@@ -74,7 +86,10 @@ export class NotificationCenter implements OnInit {
     if (notification.status === 'READ' || this.notificationService.isMarkingRead(notification.id)) {
       return;
     }
-    this.notificationService.markAsRead(notification.id).subscribe();
+    this.notificationService
+      .markAsRead(notification.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   getIconName(type: NotificationType): string {

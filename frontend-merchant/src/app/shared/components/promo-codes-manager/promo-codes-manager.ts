@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostListener, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -20,10 +21,13 @@ import {
   resolvePromoStatus,
   UpsertPromoCodePayload,
 } from '../../../core/models/promo-code.models';
+import { Pagination } from '../pagination/pagination';
+import { ConfirmModal } from '../confirm-modal/confirm-modal';
+import { SkeletonTableComponent } from '../skeleton-loader';
 
 @Component({
   selector: 'app-promo-codes-manager',
-  imports: [CommonModule, FormsModule, NgIcon],
+  imports: [CommonModule, FormsModule, NgIcon, Pagination, ConfirmModal, SkeletonTableComponent],
   providers: [
     provideIcons({
       matAddOutline,
@@ -40,16 +44,44 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PromoCodesManager {
-  private readonly promoService = inject(PromoCodeService);
+  readonly promoService = inject(PromoCodeService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly mode = input.required<'ADMIN' | 'MERCHANT'>();
   readonly storeId = input<string | null>(null);
 
-  readonly promos = signal<PromoCode[]>([]);
-  readonly isLoading = signal<boolean>(false);
+  readonly promos = computed<PromoCode[]>(() =>
+    this.mode() === 'ADMIN' ? this.promoService.globalPromos() : this.promoService.storePromos(),
+  );
+  readonly isLoading = computed<boolean>(() =>
+    this.mode() === 'ADMIN'
+      ? this.promoService.initialLoadingGlobal()
+      : this.promoService.initialLoadingStore(),
+  );
+  readonly currentPage = signal<number>(1);
+  readonly pageSize = signal<number>(10);
+  readonly pagedPromos = computed<PromoCode[]>(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.promos().slice(start, start + this.pageSize());
+  });
+  readonly kpis = computed(() => {
+    const list = this.promos();
+    const active = list.filter((p) => resolvePromoStatus(p) === 'ACTIVE').length;
+    return {
+      total: list.length,
+      active,
+      inactive: list.length - active,
+    };
+  });
+
   readonly errorMessage = signal<string | null>(null);
   readonly copiedId = signal<string | null>(null);
+  readonly promoToDelete = signal<PromoCode | null>(null);
+  readonly isDeleteModalOpen = computed(() => this.promoToDelete() !== null);
+  readonly isDeletingPromo = computed(() => {
+    const target = this.promoToDelete();
+    return target ? this.promoService.deletingIds().has(target.id) : false;
+  });
 
   // Modal state
   readonly isModalOpen = signal<boolean>(false);
@@ -93,30 +125,35 @@ export class PromoCodesManager {
       const m = this.mode();
       const sId = this.storeId();
       if (m === 'ADMIN' || (m === 'MERCHANT' && sId)) {
-        this.loadPromos();
+        this.loadPromos(false);
+      }
+    });
+
+    effect(() => {
+      const maxPage = Math.max(1, Math.ceil(this.promos().length / this.pageSize()));
+      if (this.currentPage() > maxPage) {
+        this.currentPage.set(maxPage);
       }
     });
   }
 
-  loadPromos(): void {
-    this.isLoading.set(true);
+  loadPromos(forceRefresh = true): void {
     this.errorMessage.set(null);
 
     const req$ =
       this.mode() === 'ADMIN'
-        ? this.promoService.listGlobal()
-        : this.promoService.listByStore(this.storeId()!);
+        ? this.promoService.listGlobal(forceRefresh)
+        : this.promoService.listByStore(this.storeId()!, forceRefresh);
 
-    req$.subscribe({
-      next: (list) => {
-        this.promos.set(list);
-        this.isLoading.set(false);
-      },
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       error: (err) => {
         this.errorMessage.set(err?.error?.message || 'No se pudieron cargar los códigos promocionales.');
-        this.isLoading.set(false);
       },
     });
+  }
+
+  onPageChange(page: number): void {
+    this.currentPage.set(page);
   }
 
   getStatus(promo: PromoCode): PromoStatus {
@@ -307,11 +344,10 @@ export class PromoCodesManager {
           ? this.promoService.updateForStore(this.storeId()!, editing.id, payload)
           : this.promoService.createForStore(this.storeId()!, payload);
 
-    req$.subscribe({
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.isSubmitting.set(false);
         this.closeModal();
-        this.loadPromos();
       },
       error: (err) => {
         this.isSubmitting.set(false);
@@ -321,27 +357,48 @@ export class PromoCodesManager {
   }
 
   toggleActive(promo: PromoCode): void {
+    if (this.promoService.mutatingIds().has(promo.id)) {
+      return;
+    }
     const nextActive = !promo.active;
     const req$ =
       this.mode() === 'ADMIN'
         ? this.promoService.toggleGlobal(promo.id, nextActive)
         : this.promoService.toggleForStore(this.storeId()!, promo.id, nextActive);
 
-    req$.subscribe({
-      next: () => this.loadPromos(),
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       error: (err) => this.errorMessage.set(err?.error?.message || 'No se pudo actualizar el estado.'),
     });
   }
 
   deletePromo(promo: PromoCode): void {
+    this.promoToDelete.set(promo);
+  }
+
+  cancelDeletePromo(): void {
+    if (this.isDeletingPromo()) return;
+    this.promoToDelete.set(null);
+  }
+
+  confirmDeletePromo(): void {
+    const promo = this.promoToDelete();
+    if (!promo || this.isDeletingPromo()) {
+      return;
+    }
+
     const req$ =
       this.mode() === 'ADMIN'
         ? this.promoService.deleteGlobal(promo.id)
         : this.promoService.deleteForStore(this.storeId()!, promo.id);
 
-    req$.subscribe({
-      next: () => this.loadPromos(),
-      error: (err) => this.errorMessage.set(err?.error?.message || 'No se pudo eliminar el código.'),
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.promoToDelete.set(null);
+      },
+      error: (err) => {
+        this.promoToDelete.set(null);
+        this.errorMessage.set(err?.error?.message || 'No se pudo eliminar el código.');
+      },
     });
   }
 

@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { OrderService } from '../../core/services/order.service';
 import { CapacityService } from '../../core/services/capacity.service';
@@ -15,7 +16,6 @@ import { OrdersGrid } from './components/orders-grid/orders-grid';
 import { Pagination } from '../../shared/components/pagination/pagination';
 import { OrderDetailsDrawer } from '../dashboards/components/order-details-drawer/order-details-drawer';
 import { ConfirmModal } from '../../shared/components/confirm-modal/confirm-modal';
-import { CreateOrderModal } from '../../shared/components/create-order-modal/create-order-modal';
 import { ThermalTicketModal } from '../../shared/components/thermal-ticket-modal/thermal-ticket-modal';
 import { DashboardPriorityOrder } from '../../core/models/dashboard.models';
 
@@ -29,7 +29,6 @@ import { DashboardPriorityOrder } from '../../core/models/dashboard.models';
     Pagination,
     OrderDetailsDrawer,
     ConfirmModal,
-    CreateOrderModal,
     ThermalTicketModal,
   ],
   selector: 'app-orders',
@@ -44,6 +43,7 @@ export class Orders implements OnInit {
   private readonly productService = inject(ProductService);
   private readonly toastService = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isCancelModalOpen = signal<boolean>(false);
   readonly orderToCancel = signal<MerchantOrder | DashboardPriorityOrder | null>(null);
@@ -102,31 +102,34 @@ export class Orders implements OnInit {
 
   ngOnInit(): void {
     if (this.capacityService.configurations().length === 0) {
-      this.capacityService.getConfigurations().subscribe();
+      this.capacityService.getConfigurations().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
     if (this.capacityService.exceptions().length === 0) {
-      this.capacityService.getExceptions().subscribe();
+      this.capacityService.getExceptions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
 
     const store = this.storeService.currentStore();
     if (store?.id) {
       this.stompService.connect(store.id);
-      this.orderService.loadOrders(0, this.pageSize(), this.activeTab(), store.id).subscribe();
-      this.orderService.loadOrderCounts(store.id).subscribe();
-      this.capacityService.loadDailyOccupancy(store.id).subscribe();
-      this.productService.loadProducts(store.id).subscribe();
+      this.orderService.loadOrders(0, this.pageSize(), this.activeTab(), store.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+      this.orderService.loadOrderCounts(store.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+      this.capacityService.loadDailyOccupancy(store.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+      this.productService.loadProducts(store.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     } else {
-      this.storeService.getMyStore().subscribe({
-        next: (s) => {
-          if (s?.id) {
-            this.stompService.connect(s.id);
-            this.orderService.loadOrders(0, this.pageSize(), this.activeTab(), s.id).subscribe();
-            this.orderService.loadOrderCounts(s.id).subscribe();
-            this.capacityService.loadDailyOccupancy(s.id).subscribe();
-            this.productService.loadProducts(s.id).subscribe();
-          }
-        },
-      });
+      this.storeService
+        .getMyStore()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (s) => {
+            if (s?.id) {
+              this.stompService.connect(s.id);
+              this.orderService.loadOrders(0, this.pageSize(), this.activeTab(), s.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+              this.orderService.loadOrderCounts(s.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+              this.capacityService.loadDailyOccupancy(s.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+              this.productService.loadProducts(s.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+            }
+          },
+        });
     }
   }
 

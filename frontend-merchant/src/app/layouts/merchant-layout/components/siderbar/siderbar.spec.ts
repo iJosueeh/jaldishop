@@ -1,7 +1,8 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { Siderbar } from './siderbar';
 import { StoreService } from '../../../../core/services/store.service';
 import { OrderService } from '../../../../core/services/order.service';
@@ -12,19 +13,30 @@ import { InventoryService } from '../../../../core/services/inventory.service';
 import { getOperatingDateLima } from '../../../../core/utils/date.utils';
 import { of } from 'rxjs';
 
+@Component({ template: '' })
+class DummyRouteComponent {}
+
 describe('Siderbar', () => {
   let component: Siderbar;
   let fixture: ComponentFixture<Siderbar>;
   let orderService: OrderService;
   let storeService: StoreService;
+  let router: Router;
 
   beforeEach(async () => {
+    localStorage.removeItem('jaldishop_merchant_sidebar_sections');
+
     await TestBed.configureTestingModule({
       imports: [Siderbar],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([
+          { path: 'dashboard', component: DummyRouteComponent },
+          { path: 'orders', component: DummyRouteComponent },
+          { path: 'inventory', component: DummyRouteComponent },
+          { path: 'capacity', component: DummyRouteComponent },
+        ]),
         StoreService,
         OrderService,
         CapacityService,
@@ -38,6 +50,7 @@ describe('Siderbar', () => {
     component = fixture.componentInstance;
     orderService = TestBed.inject(OrderService);
     storeService = TestBed.inject(StoreService);
+    router = TestBed.inject(Router);
 
     storeService.currentStore.set({
       id: 'store-1',
@@ -221,5 +234,91 @@ describe('Siderbar', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('16/10');
     expect(compiled.textContent).toContain('Sobrecapacidad (+6)');
+  });
+
+  it('debe alternar acordeones con aria-expanded, inert y persistencia en localStorage', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const operationBtn = compiled.querySelector(
+      'button[aria-controls="sidebar-section-operation"]',
+    ) as HTMLButtonElement;
+    const operationPanel = compiled.querySelector('#sidebar-section-operation') as HTMLElement;
+
+    expect(operationBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(operationPanel.hasAttribute('inert')).toBe(false);
+
+    operationBtn.click();
+    fixture.detectChanges();
+
+    expect(operationBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(operationPanel.hasAttribute('inert')).toBe(true);
+
+    const stored = JSON.parse(localStorage.getItem('jaldishop_merchant_sidebar_sections') || '{}');
+    expect(stored.operation).toBe(false);
+  });
+
+  it('debe abrir automáticamente la sección de la ruta activa al navegar', async () => {
+    component.toggleSection('catalog');
+    fixture.detectChanges();
+    expect(component.openSections().catalog).toBe(false);
+
+    await router.navigateByUrl('/inventory');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.openSections().catalog).toBe(true);
+    const catalogBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'button[aria-controls="sidebar-section-catalog"]',
+    );
+    expect(catalogBtn?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('debe marcar aria-current="page" en el enlace activo', async () => {
+    await router.navigateByUrl('/orders');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const ordersLink = compiled.querySelector('a[routerLink="/orders"]');
+    const dashboardLink = compiled.querySelector('a[routerLink="/dashboard"]');
+
+    expect(ordersLink?.getAttribute('aria-current')).toBe('page');
+    expect(dashboardLink?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('debe emitir closeSidebar al cerrar en móvil, pulsar enlace o presionar Escape cuando está abierto', () => {
+    const closeSpy = vi.fn();
+    component.closeSidebar.subscribe(closeSpy);
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const closeBtn = compiled.querySelector(
+      'button[aria-label="Cerrar barra lateral"]',
+    ) as HTMLButtonElement;
+    closeBtn.click();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    const ordersLink = compiled.querySelector('a[routerLink="/orders"]') as HTMLAnchorElement;
+    ordersLink.click();
+    expect(closeSpy).toHaveBeenCalledTimes(2);
+
+    // Escape no debe emitir si isOpen es false
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeSpy).toHaveBeenCalledTimes(2);
+
+    // Escape debe emitir si isOpen es true
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closeSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('debe mostrar el bloque compacto de Capacidad Hoy con enlace Ajustar a /capacity', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const capacityCard = compiled.querySelector(
+      '[aria-label="Resumen de capacidad operativa de hoy"]',
+    );
+    const adjustLink = capacityCard?.querySelector('a[routerLink="/capacity"]');
+
+    expect(capacityCard).toBeTruthy();
+    expect(adjustLink?.textContent?.trim()).toBe('Ajustar');
   });
 });

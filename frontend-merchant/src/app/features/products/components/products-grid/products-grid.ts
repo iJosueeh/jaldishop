@@ -8,11 +8,12 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { ProductCard } from './product-card/product-card';
 import { Product } from '../../../../core/models/product.models';
+import { SkeletonCardGridComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
   selector: 'app-products-grid',
   standalone: true,
-  imports: [CommonModule, ProductCard, NgIcon],
+  imports: [CommonModule, ProductCard, NgIcon, SkeletonCardGridComponent],
   viewProviders: [
     provideIcons({
       matAddOutline,

@@ -31,10 +31,11 @@
   />
 
   <!-- 4. Contenido en Cuadrícula o Lista con Skeletons y Estados Vacíos -->
+  @let isInitialLoading = productService.initialLoading?.() ?? productService.isLoading();
   @if (productService.viewMode() === 'grid') {
     <app-products-grid
       [products]="productService.pagedProducts()"
-      [isLoading]="productService.isLoading()"
+      [isLoading]="isInitialLoading"
       [isEmptyCatalog]="productService.isEmptyCatalog()"
       [isFilterEmpty]="productService.isFilterEmpty()"
       (editProduct)="onEditProduct($event)"
@@ -48,7 +49,7 @@
   } @else {
     <app-products-list
       [products]="productService.pagedProducts()"
-      [isLoading]="productService.isLoading()"
+      [isLoading]="isInitialLoading"
       [isEmptyCatalog]="productService.isEmptyCatalog()"
       [isFilterEmpty]="productService.isFilterEmpty()"
       (editProduct)="onEditProduct($event)"
@@ -62,7 +63,7 @@
   }
 
   <!-- 5. Paginación compartida reutilizable -->
-  @if (!productService.isLoading() && productService.filteredProducts().length > 0) {
+  @if (!isInitialLoading && productService.filteredProducts().length > 0) {
     <app-pagination
       [currentPage]="productService.currentPage()"
       [totalItems]="productService.filteredProducts().length"

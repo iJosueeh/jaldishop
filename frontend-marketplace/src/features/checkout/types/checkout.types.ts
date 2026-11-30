@@ -86,6 +86,8 @@ export interface DeliveryFormData {
   alias?: string;
   latitude?: number | null;
   longitude?: number | null;
+  locationAccuracyMeters?: number | null;
+  locationSource?: 'GPS' | 'MAP_PIN' | 'GEOCODING_SEARCH' | 'MANUAL' | 'LEGACY' | null;
 }
 
 export interface CreatePaymentPreferencePayload {

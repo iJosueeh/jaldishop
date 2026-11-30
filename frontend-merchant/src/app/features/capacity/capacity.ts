@@ -1,6 +1,8 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CapacityService } from '../../core/services/capacity.service';
 import { ToastService } from '../../core/services/toast.service';
+import { getLimaTimeParts } from '../../core/utils/date.utils';
 import {
   CapacityConfiguration,
   CapacityException,
@@ -41,6 +43,7 @@ import { ApiErrorMetadata } from '../../core/models/api-error.models';
 export class Capacity implements OnInit {
   private readonly capacityService = inject(CapacityService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly daysOfWeek = DAYS_OF_WEEK;
   readonly activeTab = signal<CapacityTab>('SCHEDULE');
@@ -56,11 +59,15 @@ export class Capacity implements OnInit {
   readonly selectedExceptionToEdit = signal<CapacityException | null>(null);
 
   // Señales de Configuración Semanal
-  readonly isLoading = computed(() => this.capacityService.isLoading());
+  readonly isLoading = computed(
+    () => this.capacityService.initialLoading?.() ?? this.capacityService.isLoading(),
+  );
   readonly allConfigurations = computed(() => this.capacityService.configurations());
 
   // Señales de Excepciones
-  readonly isLoadingExceptions = computed(() => this.capacityService.isLoadingExceptions());
+  readonly isLoadingExceptions = computed(
+    () => this.capacityService.initialLoadingExceptions?.() ?? this.capacityService.isLoadingExceptions(),
+  );
   readonly allExceptions = computed(() => this.capacityService.exceptions());
 
   readonly selectedDayConfigurations = computed(() => {
@@ -92,21 +99,27 @@ export class Capacity implements OnInit {
   }
 
   loadConfigurations(): void {
-    this.capacityService.getConfigurations().subscribe({
-      error: (err) => {
-        this.toastService.error(
-          err?.error?.message || 'Error al cargar configuraciones de capacidad.',
-        );
-      },
-    });
+    this.capacityService
+      .getConfigurations()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (err) => {
+          this.toastService.error(
+            err?.error?.message || 'Error al cargar configuraciones de capacidad.',
+          );
+        },
+      });
   }
 
   loadExceptions(): void {
-    this.capacityService.getExceptions().subscribe({
-      error: (err) => {
-        this.toastService.error(err?.error?.message || 'Error al cargar excepciones de capacidad.');
-      },
-    });
+    this.capacityService
+      .getExceptions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (err) => {
+          this.toastService.error(err?.error?.message || 'Error al cargar excepciones de capacidad.');
+        },
+      });
   }
 
   selectDay(dayOfWeek: number): void {
@@ -162,6 +175,7 @@ export class Capacity implements OnInit {
   }
 
   onToggleStatus(config: CapacityConfiguration): void {
+    if (this.capacityService.isMutating?.(config.id)) return;
     const isActivating = config.status !== 'ACTIVE';
     const action$ = isActivating
       ? this.capacityService.activateConfiguration(config.id)
@@ -169,7 +183,7 @@ export class Capacity implements OnInit {
 
     const message = isActivating ? 'Franja horaria activada.' : 'Franja horaria pausada.';
 
-    action$.subscribe({
+    action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.toastService.success(message),
       error: (err) =>
         this.toastService.error(
@@ -220,6 +234,7 @@ export class Capacity implements OnInit {
   }
 
   onToggleExceptionStatus(exc: CapacityException): void {
+    if (this.capacityService.isMutating?.(exc.id)) return;
     const isActivating = exc.status !== 'ACTIVE';
     const action$ = isActivating
       ? this.capacityService.activateException(exc.id)
@@ -227,7 +242,7 @@ export class Capacity implements OnInit {
 
     const message = isActivating ? 'Excepción activada.' : 'Excepción pausada.';
 
-    action$.subscribe({
+    action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.toastService.success(message),
       error: (err) =>
         this.toastService.error(err?.error?.message || 'Error al cambiar estado de la excepción.'),
@@ -235,7 +250,8 @@ export class Capacity implements OnInit {
   }
 
   private getTodayDayOfWeek(): number {
-    return new Date().getDay();
+    const parts = getLimaTimeParts(new Date());
+    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12, 0, 0)).getUTCDay();
   }
 
   private readonly errorHandler = inject(ErrorHandlerService);

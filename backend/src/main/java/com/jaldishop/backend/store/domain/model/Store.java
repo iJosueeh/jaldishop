@@ -755,6 +755,29 @@ public class Store {
         return location != null ? location.latitude() : null;
     }
 
+    public Integer getLocationAccuracyMeters() {
+        return location != null ? location.locationAccuracyMeters() : null;
+    }
+
+    public com.jaldishop.backend.shared.domain.LocationSource getLocationSource() {
+        return location != null ? location.locationSource() : null;
+    }
+
+    public void updateLocationMetadata(Integer locationAccuracyMeters, com.jaldishop.backend.shared.domain.LocationSource locationSource) {
+        if (this.location == null) {
+            return;
+        }
+        this.location = StoreLocation.of(
+                this.location.address(),
+                this.location.addressReference(),
+                this.location.latitude(),
+                this.location.longitude(),
+                locationAccuracyMeters,
+                locationSource
+        );
+        this.updatedAt = Instant.now();
+    }
+
     public String getAddressReference() {
         return location != null ? location.addressReference() : null;
     }

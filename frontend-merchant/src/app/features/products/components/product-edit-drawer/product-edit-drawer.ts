@@ -37,7 +37,7 @@ import {
   CreateProductVariantRequest,
   UpdateProductVariantRequest,
 } from '../../../../core/models/product.models';
-import { ProductService } from '../../../../core/services/product.service';
+import { normalizeProductImages, ProductService } from '../../../../core/services/product.service';
 import { StoreService } from '../../../../core/services/store.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { MediaUploadService } from '../../../../core/services/media-upload.service';
@@ -52,13 +52,21 @@ import { map, of, switchMap } from 'rxjs';
 import { ProductGalleryUploader } from '../product-gallery-uploader/product-gallery-uploader';
 import { generateProductSku } from '../product-create-drawer/product-create-drawer';
 import { DestructiveActionModal } from '../../../../shared/components/destructive-action-modal/destructive-action-modal';
+import { SkeletonBlockComponent } from '../../../../shared/components/skeleton-loader';
 import { ErrorHandlerService } from '../../../../core/services/error-handler.service';
 import { ApiErrorMetadata } from '../../../../core/models/api-error.models';
 
 @Component({
   selector: 'app-product-edit-drawer',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgIcon, ProductGalleryUploader, DestructiveActionModal],
+  imports: [
+    CommonModule,
+    FormsModule,
+    NgIcon,
+    ProductGalleryUploader,
+    DestructiveActionModal,
+    SkeletonBlockComponent,
+  ],
   providers: [
     provideIcons({
       matCloseOutline,
@@ -186,15 +194,46 @@ export class ProductEditDrawer {
     return true;
   });
 
+  private initializedProductId: string | null = null;
+  private lastProductRef: Product | null = null;
+
   constructor() {
-    // Sincronizar datos del producto cuando cambie el input product o se abra el drawer
+    // Inicializar formulario solo al abrir el drawer o cambiar de producto (no en parches en vivo de variantes/stock)
     effect(() => {
       const p = this.product();
       const open = this.isOpen();
-      const tab = this.initialTab();
-      if (open && p) {
+      if (!open || !p) {
+        this.initializedProductId = null;
+        this.lastProductRef = null;
+        return;
+      }
+      if (this.initializedProductId !== p.id) {
+        this.initializedProductId = p.id;
+        this.lastProductRef = p;
         this.initFormData(p);
         this.loadVariants(p);
+      } else if (this.lastProductRef !== p) {
+        const prev = this.lastProductRef;
+        this.lastProductRef = p;
+        const generalOrImagesChanged =
+          !prev ||
+          p.name !== prev.name ||
+          p.description !== prev.description ||
+          p.imageUrl !== prev.imageUrl ||
+          p.images !== prev.images;
+        if (!this.isSavingGeneral() && generalOrImagesChanged) {
+          this.initFormData(p);
+        }
+        if (p.variants) {
+          this.variants.set(p.variants);
+        }
+      }
+    });
+
+    effect(() => {
+      const open = this.isOpen();
+      const tab = this.initialTab();
+      if (open) {
         this.activeTab.set(tab);
       }
     });
@@ -232,24 +271,11 @@ export class ProductEditDrawer {
     this.slug.set(p.slug || '');
     this.status.set(p.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE');
 
-    let initialImages: ProductImage[] = [];
-    if (p.images && p.images.length > 0) {
-      initialImages = p.images.map((img, idx) => ({
-        ...img,
-        position: idx,
-        isPrimary: img.isPrimary ?? idx === 0,
-      }));
-    } else if (p.imageUrl && p.imageUrl.trim().length > 0) {
-      initialImages = [
-        {
-          id: p.id ? `img-${p.id}` : undefined,
-          productId: p.id,
-          imageUrl: p.imageUrl.trim(),
-          position: 0,
-          isPrimary: true,
-        },
-      ];
-    }
+    const initialImages = normalizeProductImages(
+      p.images as readonly (string | ProductImage)[] | undefined,
+      p.id,
+      p.imageUrl,
+    );
 
     this.images.set(initialImages);
     this.imageUrl.set(p.imageUrl || (initialImages[0]?.imageUrl ?? ''));

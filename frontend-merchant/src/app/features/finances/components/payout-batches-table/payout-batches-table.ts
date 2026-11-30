@@ -10,11 +10,12 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { BillingService } from '../../../../core/services/billing.service';
 import { PayoutBatchStatus } from '../../../../core/models/billing.models';
+import { SkeletonTableComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
   selector: 'app-payout-batches-table',
   standalone: true,
-  imports: [CommonModule, NgIcon],
+  imports: [CommonModule, NgIcon, SkeletonTableComponent],
   providers: [
     provideIcons({
       matReceiptLongOutline,
@@ -31,15 +32,28 @@ export class PayoutBatchesTable implements OnInit {
 
   readonly batches = computed(() => this.billingService.batches());
   readonly isLoading = computed(() => this.billingService.isBatchesLoading());
+  readonly initialLoading = computed(() => this.billingService.initialBatchesLoading());
+  readonly isRefreshing = computed(() => this.billingService.isBatchesRefreshing());
+  readonly page = computed(() => this.billingService.batchesPage());
+  readonly pageSize = computed(() => this.billingService.batchesPageSize());
+  readonly totalElements = computed(() => this.billingService.batchesTotalElements());
+  readonly totalPages = computed(() => this.billingService.batchesTotalPages());
+  readonly rangeStart = computed(() => (this.totalElements() === 0 ? 0 : this.page() * this.pageSize() + 1));
+  readonly rangeEnd = computed(() => Math.min((this.page() + 1) * this.pageSize(), this.totalElements()));
 
   ngOnInit(): void {
-    if (this.batches().length === 0) {
-      this.billingService.loadBatches().subscribe();
+    if (!this.billingService.hasBatchesLoaded() || this.billingService.isOutdated()) {
+      this.billingService.loadBatches(this.billingService.hasBatchesLoaded()).subscribe({ error: () => {} });
     }
   }
 
   refresh(): void {
-    this.billingService.loadBatches().subscribe();
+    this.billingService.loadBatches(false, this.page()).subscribe({ error: () => {} });
+  }
+
+  goToPage(targetPage: number): void {
+    if (targetPage < 0 || targetPage >= this.totalPages() || this.isLoading()) return;
+    this.billingService.loadBatches(false, targetPage).subscribe({ error: () => {} });
   }
 
   getStatusBadgeClass(status: PayoutBatchStatus): string {

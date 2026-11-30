@@ -56,4 +56,14 @@ public record PeriodFilter(
     public Instant endInstant() {
         return toDate.plusDays(1).atStartOfDay(zoneId).toInstant();
     }
+
+    /**
+     * Periodo inmediatamente anterior de igual duración en días calendario.
+     */
+    public PeriodFilter previousPeriod() {
+        long inclusiveDays = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
+        LocalDate prevTo = fromDate.minusDays(1);
+        LocalDate prevFrom = prevTo.minusDays(inclusiveDays - 1);
+        return new PeriodFilter(prevFrom, prevTo, zoneId);
+    }
 }

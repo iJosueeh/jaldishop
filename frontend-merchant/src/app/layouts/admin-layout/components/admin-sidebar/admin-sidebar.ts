@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, input, OnInit, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { AdminService } from '../../../../core/services/admin.service';
@@ -53,6 +54,7 @@ export class AdminSidebar implements OnInit {
   readonly adminService = inject(AdminService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isOpen = input<boolean>(false);
   readonly closeSidebar = output<void>();
@@ -74,15 +76,18 @@ export class AdminSidebar implements OnInit {
 
   ngOnInit(): void {
     if (this.adminService.users().length === 0) {
-      this.adminService.loadUsers().subscribe();
+      this.adminService.loadUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
     if (this.adminService.stores().length === 0) {
-      this.adminService.loadStores().subscribe();
+      this.adminService.loadStores().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
 
     this.autoExpandActiveSection(this.router.url);
     this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd))
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe((event: NavigationEnd) => {
         this.autoExpandActiveSection(event.urlAfterRedirects || event.url);
       });

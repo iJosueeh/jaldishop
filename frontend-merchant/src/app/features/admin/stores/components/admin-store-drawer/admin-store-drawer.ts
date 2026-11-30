@@ -19,6 +19,7 @@ import { ToastService } from '../../../../../core/services/toast.service';
 import { ErrorHandlerService } from '../../../../../core/services/error-handler.service';
 import { ApiErrorMetadata } from '../../../../../core/models/api-error.models';
 import { DestructiveActionModal } from '../../../../../shared/components/destructive-action-modal/destructive-action-modal';
+import { SkeletonBlockComponent } from '../../../../../shared/components/skeleton-loader';
 import { environment } from '../../../../../../environments/environment';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -48,7 +49,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [CommonModule, NgIcon, DestructiveActionModal],
+  imports: [CommonModule, NgIcon, DestructiveActionModal, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matCloseOutline,
@@ -101,9 +102,17 @@ export class AdminStoreDrawer implements OnChanges {
   readonly isLoadingDetail = signal<boolean>(false);
   readonly storeAnalytics = signal<AdminAnalyticsSummary | null>(null);
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (this.isOpen() && this.store()) {
-      this.loadStoreFullData(this.store()!.id);
+  private lastLoadedStoreId: string | null = null;
+
+  ngOnChanges(_changes: SimpleChanges): void {
+    const currentStore = this.store();
+    if (!this.isOpen() || !currentStore) {
+      this.lastLoadedStoreId = null;
+      return;
+    }
+    if (this.lastLoadedStoreId !== currentStore.id) {
+      this.lastLoadedStoreId = currentStore.id;
+      this.loadStoreFullData(currentStore.id);
     }
   }
 

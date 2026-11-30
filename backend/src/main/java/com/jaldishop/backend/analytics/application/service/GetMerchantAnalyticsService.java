@@ -30,6 +30,10 @@ public class GetMerchantAnalyticsService implements GetMerchantAnalyticsUseCase 
         FinancialSummary financial = analyticsRepository.findFinancialSummary(period, storeId, null);
         List<ProductSalesRank> topProducts = analyticsRepository.findTopSellingProducts(period, storeId, null, DEFAULT_TOP_PRODUCTS_LIMIT);
         CapacityDemandSummary capacityDemand = analyticsRepository.findCapacityDemand(period, storeId);
+        List<DailyAnalyticsPoint> dailySeries = analyticsRepository.findMerchantDailySeries(period, storeId);
+        CommissionSummary commissions = analyticsRepository.findMerchantCommissionSummary(period, storeId);
+        MerchantAnalyticsDistributions distributions = analyticsRepository.findMerchantDistributions(period, storeId);
+        PreviousPeriodSummary previousPeriod = analyticsRepository.findMerchantPreviousPeriodSummary(period.previousPeriod(), storeId);
 
         return new MerchantAnalyticsReport(
                 storeId,
@@ -37,7 +41,11 @@ public class GetMerchantAnalyticsService implements GetMerchantAnalyticsUseCase 
                 commercial,
                 financial,
                 topProducts,
-                capacityDemand
+                capacityDemand,
+                dailySeries,
+                commissions,
+                distributions,
+                previousPeriod
         );
     }
 

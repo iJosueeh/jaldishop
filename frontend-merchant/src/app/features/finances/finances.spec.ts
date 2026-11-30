@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { Finances } from './finances';
 import { AnalyticsService } from '../../core/services/analytics.service';
+import { BillingService } from '../../core/services/billing.service';
 import { ProfileService } from '../../core/services/profile.service';
 import { MerchantAnalyticsSummaryResponse } from '../../core/models/analytics.models';
 
@@ -12,14 +14,13 @@ describe('Finances Component', () => {
   let component: Finances;
   let fixture: ComponentFixture<Finances>;
   let analyticsService: AnalyticsService;
+  let billingService: BillingService;
+  let router: Router;
+  let routeData$: BehaviorSubject<Record<string, unknown>>;
 
   const mockReport: MerchantAnalyticsSummaryResponse = {
     storeId: 'store-1',
-    period: {
-      from: '2026-10-21',
-      to: '2026-11-20',
-      timeZone: 'America/Lima',
-    },
+    period: { from: '2026-10-21', to: '2026-11-20', timeZone: 'America/Lima' },
     commercial: {
       historicalConfirmedOrdersCount: 50,
       historicalConfirmedGmv: 2500,
@@ -45,87 +46,73 @@ describe('Finances Component', () => {
       orphanPaymentsCount: 0,
       disclosure: 'Descargo legal de Mercado Pago',
     },
-    topProducts: [
-      {
-        variantId: 'v-1',
-        productId: 'p-1',
-        productName: 'Alfajores Artesanales',
-        variantName: 'Caja x 12',
-        unitsSold: 20,
-        totalRevenue: 600,
-      },
-    ],
-    capacityDemand: {
-      committedReservationsCount: 48,
-      releasedReservationsCount: 3,
-      notes: null,
-    },
+    topProducts: [],
+    capacityDemand: { committedReservationsCount: 48, releasedReservationsCount: 3, notes: null },
   };
 
   beforeEach(async () => {
+    routeData$ = new BehaviorSubject<Record<string, unknown>>({ mode: 'analytics' });
+
     await TestBed.configureTestingModule({
       imports: [Finances],
       providers: [
         AnalyticsService,
+        BillingService,
         ProfileService,
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            data: routeData$.asObservable(),
+          },
+        },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Finances);
     component = fixture.componentInstance;
     analyticsService = TestBed.inject(AnalyticsService);
+    billingService = TestBed.inject(BillingService);
+    router = TestBed.inject(Router);
   });
 
-  it('debe crearse correctamente', () => {
+  it('debe crearse en modo analytics cuando route.data.mode es analytics', () => {
+    vi.spyOn(analyticsService, 'loadSummary').mockReturnValue(of(mockReport));
+    vi.spyOn(billingService, 'loadSummary').mockReturnValue(of({} as any));
+
+    fixture.detectChanges();
+
     expect(component).toBeTruthy();
+    expect(component.mode()).toBe('analytics');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('[role="tablist"]')).toBeNull();
+    expect(compiled.textContent).toContain('Análisis & Reportes');
+    expect(compiled.textContent).toContain('Exportar PDF');
+    expect(compiled.textContent).not.toContain('CSV');
   });
 
-  it('debe invocar loadSummary en ngOnInit cuando summary() es nulo', () => {
-    const loadSpy = vi.spyOn(analyticsService, 'loadSummary').mockReturnValue(of(mockReport));
+  it('debe renderizar modo settlements cuando route.data.mode es settlements', () => {
+    vi.spyOn(billingService, 'loadSummary').mockReturnValue(of({} as any));
+    vi.spyOn(billingService, 'loadBatches').mockReturnValue(of([]));
+    vi.spyOn(billingService, 'loadReceipts').mockReturnValue(of([]));
 
-    component.ngOnInit();
-
-    expect(loadSpy).toHaveBeenCalled();
-  });
-
-  it('debe renderizar KPIs y desglose cuando summary() tiene datos', () => {
-    analyticsService.summary.set(mockReport);
+    routeData$.next({ mode: 'settlements' });
     fixture.detectChanges();
 
+    expect(component.mode()).toBe('settlements');
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Finanzas & Métricas');
-    expect(compiled.textContent).toContain('Ingresos Netos (Pasarela)');
-    expect(compiled.textContent).toContain('S/ 2,350.00');
-    expect(compiled.textContent).toContain('Alfajores Artesanales');
+    expect(compiled.textContent).toContain('Liquidaciones & Pagos');
+    expect(compiled.querySelector('app-merchant-settlements-view')).not.toBeNull();
   });
 
-  it('debe mostrar estado de error y botón de reintento ante fallo inicial', () => {
-    const loadSpy = vi.spyOn(analyticsService, 'loadSummary').mockReturnValue(of(mockReport));
-    fixture.detectChanges(); // Ejecuta ngOnInit inicial
+  it('debe navegar a /settlements al invocar goToSettlements', () => {
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    analyticsService.summary.set(null);
-    analyticsService.error.set('No se pudo conectar con el servidor');
-    fixture.detectChanges();
+    component.goToSettlements();
 
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Error al cargar datos financieros');
-    expect(compiled.textContent).toContain('No se pudo conectar con el servidor');
-
-    component.retry();
-    expect(loadSpy).toHaveBeenCalled();
-  });
-
-  it('debe reinvocar loadSummary en ngOnInit cuando analyticsService.isOutdated() es true aunque summary() tenga datos', () => {
-    analyticsService.summary.set(mockReport);
-    analyticsService.isOutdated.set(true);
-
-    const loadSpy = vi.spyOn(analyticsService, 'loadSummary').mockReturnValue(of(mockReport));
-
-    component.ngOnInit();
-
-    expect(loadSpy).toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith(['/settlements']);
   });
 
   it('debe cerrar el modal de destino y recargar el balance de billing al cerrarse', () => {

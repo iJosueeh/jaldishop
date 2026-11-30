@@ -5,6 +5,7 @@ import { AdminPlatformSettings } from '../../../core/models/admin.models';
 import { AdminSettingsHeader } from './components/admin-settings-header/admin-settings-header';
 import { AdminSettingsGeneralTab } from './components/admin-settings-general-tab/admin-settings-general-tab';
 import { AdminSettingsSystemTab } from './components/admin-settings-system-tab/admin-settings-system-tab';
+import { SkeletonBlockComponent } from '../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matTuneOutline,
@@ -27,6 +28,7 @@ export interface SettingsDiffItem {
     AdminSettingsGeneralTab,
     AdminSettingsSystemTab,
     NgIcon,
+    SkeletonBlockComponent,
   ],
   providers: [
     provideIcons({
@@ -130,6 +132,7 @@ export class AdminSettings implements OnInit {
   }
 
   private executeSave(): void {
+    if (this.adminService.isSavingSettings?.()) return;
     this.adminService.saveSettings();
     this.baseline = { ...this.adminService.settings() };
   }

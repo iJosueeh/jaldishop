@@ -1,6 +1,7 @@
 import { Component, computed, HostListener, inject, input, output, signal } from '@angular/core';
 import { ToastService } from '../../../../core/services/toast.service';
 import { DashboardPriorityOrder, OrderStatus } from '../../../../core/models/dashboard.models';
+import { SkeletonDrawerComponent } from '../../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCloseOutline,
@@ -20,7 +21,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [NgIcon],
+  imports: [NgIcon, SkeletonDrawerComponent],
   providers: [
     provideIcons({
       matCloseOutline,

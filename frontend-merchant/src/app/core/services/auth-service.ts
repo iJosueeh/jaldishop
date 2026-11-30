@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
-import { computed, inject, Service, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Service, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TokenService } from './token-service';
 import { Router } from '@angular/router';
 import {
@@ -10,7 +11,7 @@ import {
   RegisterMerchantRequest,
   ResetPasswordRequest,
 } from '../models/auth.models';
-import { Observable, tap } from 'rxjs';
+import { identity, MonoTypeOperatorFunction, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { CapacityService } from './capacity.service';
 import { StoreService } from './store.service';
@@ -21,12 +22,15 @@ import { OrderService } from './order.service';
 import { StompService } from './stomp.service';
 import { NotificationService } from './notification.service';
 import { InventoryService } from './inventory.service';
+import { InvalidationBusService } from './invalidation-bus.service';
 
 @Service()
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly tokenService = inject(TokenService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef, { optional: true });
+  private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
   private readonly capacityService = inject(CapacityService);
   private readonly storeService = inject(StoreService);
   private readonly profileService = inject(ProfileService);
@@ -39,6 +43,22 @@ export class AuthService {
 
   readonly token = signal<string | null>(this.tokenService.getToken());
   readonly currentUser = signal<AuthResult | null>(null);
+
+  constructor() {
+    this.invalidationBus?.userProfileMutated$
+      ?.pipe(this.withDestroy())
+      .subscribe((event) => {
+        if (event.fullName) {
+          this.currentUser.update((user) =>
+            user ? { ...user, fullName: event.fullName! } : user,
+          );
+        }
+      });
+  }
+
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
 
   readonly isAuthenticated = computed(() => {
     const t = this.token();
@@ -57,6 +77,7 @@ export class AuthService {
   login(credentials: LoginRequest): Observable<AuthResult> {
     return this.http.post<AuthResult>(`${environment.apiUrl}/auth/login`, credentials).pipe(
       tap((result) => {
+        this.invalidationBus?.dispatchSessionCleared?.();
         this.inventoryService?.clearCache();
         this.tokenService.setToken(result.token);
         this.token.set(result.token);
@@ -78,6 +99,7 @@ export class AuthService {
   registerMerchant(request: RegisterMerchantRequest): Observable<AuthResult> {
     return this.http.post<AuthResult>(`${environment.apiUrl}/auth/register/merchant`, request).pipe(
       tap((result) => {
+        this.invalidationBus?.dispatchSessionCleared?.();
         this.inventoryService?.clearCache();
         this.tokenService.setToken(result.token);
         this.token.set(result.token);
@@ -112,6 +134,7 @@ export class AuthService {
     this.stompService.disconnect();
     this.notificationService.clearCache();
     this.inventoryService?.clearCache();
+    this.invalidationBus?.dispatchSessionCleared?.();
 
     this.router.navigate(['/login']);
   }

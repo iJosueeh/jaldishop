@@ -63,6 +63,7 @@ export interface Product {
   badgeType?: 'bestseller' | 'encargo' | 'paused' | 'popular' | 'classic' | 'artesanal';
   channelText?: string;
   hasStockIssue?: boolean;
+  isLowStock?: boolean;
   stockIssueMessage?: string;
 }
 

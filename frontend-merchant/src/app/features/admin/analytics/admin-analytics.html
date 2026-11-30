@@ -81,8 +81,28 @@
   </div>
 
   <!-- Métricas Rápidas Consolidadas -->
+  @if (adminService.initialLoadingAnalytics?.() ?? false) {
+    <div
+      class="skeleton-container flex flex-col gap-5"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando analíticas globales..."
+    >
+      <span class="sr-only">Cargando analíticas globales...</span>
+      <app-skeleton-card-grid
+        variant="kpi"
+        [count]="4"
+        gridClass="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+        label="Cargando KPIs de analítica..."
+      />
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4" aria-hidden="true">
+        <app-skeleton-block variant="rect" widthClass="lg:col-span-2 w-full" heightClass="h-64" roundedClass="rounded-3xl" />
+        <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-64" roundedClass="rounded-3xl" />
+      </div>
+    </div>
+  } @else {
   @let analytics = adminService.analyticsSummary();
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 data-enter">
     <!-- GMV Histórico -->
     <div class="p-5 rounded-3xl bg-surface-container-lowest border border-outline-variant/30 shadow-2xs flex flex-col justify-between gap-3">
       <div class="flex items-center justify-between">
@@ -218,11 +238,13 @@
       </div>
     }
   </div>
+  }
 
   <!-- Drawer de Detalle de Tienda (Drilldown) -->
   <app-admin-store-drawer
     [isOpen]="isDrawerOpen()"
     [store]="selectedStore()"
     (closeDrawer)="closeDrawer()"
+    (statusChange)="onDrawerStatusChange($event)"
   />
 </div>

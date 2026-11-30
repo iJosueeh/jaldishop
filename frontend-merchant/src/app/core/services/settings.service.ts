@@ -1,10 +1,11 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { MerchantSettings } from '../models/settings.models';
 import { ToastService } from './toast.service';
 import { InvalidationBusService } from './invalidation-bus.service';
 import { environment } from '../../../environments/environment';
-import { catchError, of, tap } from 'rxjs';
+import { catchError, identity, MonoTypeOperatorFunction, of, tap } from 'rxjs';
 
 export const DEFAULT_SETTINGS: MerchantSettings = {
   cancellationPolicy: 'Puedes solicitar la cancelación gratuita de tu pedido mientras se encuentre en estado Confirmado antes de entrar a preparación.',
@@ -28,28 +29,64 @@ export class SettingsService {
   private readonly http = inject(HttpClient);
   private readonly toastService = inject(ToastService);
   private readonly invalidationBus = inject(InvalidationBusService);
+  private readonly destroyRef = inject(DestroyRef, { optional: true });
 
   private readonly apiUrl = `${environment.apiUrl}/api/v1/stores/me/settings`;
 
   readonly settings = signal<MerchantSettings>(DEFAULT_SETTINGS);
+  readonly isLoaded = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
+  readonly isRefreshing = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
+  readonly initialLoading = computed(() => this.isLoading() && !this.isLoaded());
 
-  loadSettings(): void {
-    this.isLoading.set(true);
+  private requestSequence = 0;
+
+  constructor() {
+    this.invalidationBus?.sessionCleared$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => this.clearCache());
+  }
+
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
+
+  loadSettings(forceRefresh = false): void {
+    if (this.isLoaded() && !forceRefresh) {
+      return;
+    }
+
+    const seq = ++this.requestSequence;
+    if (this.isLoaded()) {
+      this.isRefreshing.set(true);
+    } else {
+      this.isLoading.set(true);
+    }
+
     this.http.get<MerchantSettings>(this.apiUrl).pipe(
       tap((data) => {
+        if (seq !== this.requestSequence) return;
         this.settings.set(data);
+        this.isLoaded.set(true);
         this.isLoading.set(false);
+        this.isRefreshing.set(false);
       }),
-      catchError((err) => {
-        this.isLoading.set(false);
+      catchError(() => {
+        if (seq === this.requestSequence) {
+          this.isLoading.set(false);
+          this.isRefreshing.set(false);
+        }
         return of(null);
-      })
+      }),
     ).subscribe();
   }
 
   saveSettings(newSettings: MerchantSettings, storeId?: string): void {
+    if (this.isSaving()) {
+      return;
+    }
+
     const previous = this.settings();
     // Rollback optimista: asignamos inmediatamente en memoria
     this.settings.set(newSettings);
@@ -58,6 +95,7 @@ export class SettingsService {
     this.http.put<MerchantSettings>(this.apiUrl, newSettings).pipe(
       tap((saved) => {
         this.settings.set(saved);
+        this.isLoaded.set(true);
         this.isSaving.set(false);
         this.toastService.success('Configuración guardada correctamente.');
 
@@ -65,18 +103,27 @@ export class SettingsService {
           this.invalidationBus.dispatchCacheInvalidated({ storeId, module: 'STORE' });
         }
       }),
-      catchError((err) => {
+      catchError(() => {
         // Rollback a estado anterior en caso de falla
         this.settings.set(previous);
         this.isSaving.set(false);
         this.toastService.error('Error al guardar la configuración. Se restauraron los cambios.');
         return of(null);
-      })
+      }),
     ).subscribe();
   }
 
   updateSettingsLocally(partial: Partial<MerchantSettings>): void {
     this.settings.update((current) => ({ ...current, ...partial }));
+  }
+
+  clearCache(): void {
+    this.requestSequence++;
+    this.settings.set(DEFAULT_SETTINGS);
+    this.isLoaded.set(false);
+    this.isLoading.set(false);
+    this.isRefreshing.set(false);
+    this.isSaving.set(false);
   }
 
   private lastSoundPlayedTimestamp = 0;

@@ -166,4 +166,73 @@ describe('InventoryStockDrawer', () => {
 
     expect(updateSpy).not.toHaveBeenCalled();
   });
+
+  it('no debe llamar a updateThreshold si el umbral no cambió respecto a la variante', () => {
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('variant', mockVariant); // lowStockThreshold: 4
+    fixture.detectChanges();
+
+    const updateStockSpy = vi
+      .spyOn(inventoryService, 'updateStock')
+      .mockReturnValue(of({ ...mockVariant, physicalQuantity: 20 }));
+    const updateThresholdSpy = vi.spyOn(inventoryService, 'updateThreshold');
+
+    component.quantity.set(20);
+    component.onSubmit();
+
+    expect(updateStockSpy).toHaveBeenCalledWith('var-123', 20);
+    expect(updateThresholdSpy).not.toHaveBeenCalled();
+  });
+
+  it('debe guardar stock y luego umbral secuencialmente cuando el umbral cambia según físico', () => {
+    const unconfiguredVariant: InventoryResponse = {
+      ...mockVariant,
+      inventoryStatus: 'NOT_CONFIGURED',
+      physicalQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+      lowStockThreshold: null,
+    };
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('variant', unconfiguredVariant);
+    fixture.detectChanges();
+
+    const afterStock = { ...unconfiguredVariant, inventoryStatus: 'CONFIGURED' as const, physicalQuantity: 25 };
+    const afterThreshold = { ...afterStock, lowStockThreshold: 5 };
+
+    const updateStockSpy = vi.spyOn(inventoryService, 'updateStock').mockReturnValue(of(afterStock));
+    const updateThresholdSpy = vi
+      .spyOn(inventoryService, 'updateThreshold')
+      .mockReturnValue(of(afterThreshold));
+    const savedSpy = vi.spyOn(component.stockSaved, 'emit');
+    const closeSpy = vi.spyOn(component.close, 'emit');
+
+    component.quantity.set(25);
+    expect(component.suggestedThreshold()).toBe(5); // 20% de 25
+    component.applyThresholdPreset(component.suggestedThreshold());
+    expect(component.isLowStockPreview()).toBe(false);
+
+    component.onSubmit();
+
+    expect(updateStockSpy).toHaveBeenCalledWith('var-123', 25);
+    expect(updateThresholdSpy).toHaveBeenCalledWith('var-123', 5);
+    expect(savedSpy).toHaveBeenCalledWith(afterThreshold);
+    expect(closeSpy).toHaveBeenCalled();
+  });
+
+  it('debe validar umbral entero no negativo y mostrar preview de stock bajo', () => {
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('variant', mockVariant);
+    fixture.detectChanges();
+
+    component.quantity.set(4);
+    expect(component.isLowStockPreview()).toBe(true); // 4 <= 4
+
+    const thresholdInput = fixture.nativeElement.querySelector('#stock-drawer-threshold-input') as HTMLInputElement;
+    thresholdInput.value = '-1';
+    thresholdInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(component.thresholdError()).toContain('número entero mayor o igual a 0');
+  });
 });

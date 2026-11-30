@@ -1,4 +1,5 @@
-import { Component, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, DestroyRef, effect, HostListener, inject, input, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../../../../core/services/admin.service';
@@ -37,6 +38,8 @@ export class InviteAdminModal implements OnInit {
   readonly isOpen = input<boolean>(false);
   readonly closeModal = output<void>();
 
+  private readonly destroyRef = inject(DestroyRef);
+  private wasOpen = false;
   readonly activeTab = signal<'form' | 'list'>('form');
 
   // Form Fields
@@ -45,18 +48,50 @@ export class InviteAdminModal implements OnInit {
   readonly lastName = signal<string>('');
   readonly phone = signal<string>('');
   readonly isSubmitting = signal<boolean>(false);
+  readonly revokingIds = signal<Set<string>>(new Set());
   readonly formError = signal<string | null>(null);
 
+  constructor() {
+    effect(() => {
+      const open = this.isOpen();
+      if (!open) {
+        this.wasOpen = false;
+        return;
+      }
+      if (!this.wasOpen) {
+        this.wasOpen = true;
+        this.adminService
+          .loadInvitations()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({ error: () => {} });
+      }
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.isOpen() && !this.isSubmitting()) {
+      this.dismiss();
+    }
+  }
+
   ngOnInit(): void {
-    if (this.isOpen()) {
-      this.adminService.loadInvitations().subscribe();
+    if (this.isOpen() && !this.wasOpen) {
+      this.wasOpen = true;
+      this.adminService
+        .loadInvitations()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ error: () => {} });
     }
   }
 
   setTab(tab: 'form' | 'list'): void {
     this.activeTab.set(tab);
     if (tab === 'list') {
-      this.adminService.loadInvitations().subscribe();
+      this.adminService
+        .loadInvitations()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ error: () => {} });
     }
   }
 
@@ -97,7 +132,29 @@ export class InviteAdminModal implements OnInit {
   }
 
   onRevoke(invitationId: string): void {
-    this.adminService.revokeAdminInvitation(invitationId).subscribe();
+    if (this.revokingIds().has(invitationId) || this.adminService.mutatingInvitationIds?.()?.has(invitationId)) {
+      return;
+    }
+    this.revokingIds.update((s) => new Set(s).add(invitationId));
+    this.adminService
+      .revokeAdminInvitation(invitationId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.revokingIds.update((s) => {
+            const next = new Set(s);
+            next.delete(invitationId);
+            return next;
+          });
+        },
+        error: () => {
+          this.revokingIds.update((s) => {
+            const next = new Set(s);
+            next.delete(invitationId);
+            return next;
+          });
+        },
+      });
   }
 
   resetForm(): void {

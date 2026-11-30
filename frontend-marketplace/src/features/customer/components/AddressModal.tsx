@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { CustomerAddress } from '../types/customer.types';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { CustomerAddress, LocationSource } from '../types/customer.types';
 import {
   getDepartments,
   getProvinces,
   getDistricts,
 } from '@/shared/utils/ubigeo';
+import { matchUbigeoFromGeocoding, UbigeoMatch } from '@/shared/utils/ubigeoMatch';
+import { geocodingService } from '@/shared/services/geocodingService';
+import { AddressMapPicker, SelectedMapLocation } from '@/shared/components/map/AddressMapPicker';
 import { Button } from '@/shared/components/ui/Button';
 import { PeruPhoneInput } from '@/shared/components/ui/PeruPhoneInput';
 import {
@@ -31,6 +34,10 @@ interface AddressModalProps {
     streetAddress: string;
     addressLine?: string;
     reference?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    locationAccuracyMeters?: number | null;
+    locationSource?: LocationSource | null;
     isDefault?: boolean;
   }) => Promise<void>;
   isSaving: boolean;
@@ -56,9 +63,15 @@ export function AddressModal({
   const [ubigeoCode, setUbigeoCode] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [reference, setReference] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [locationAccuracyMeters, setLocationAccuracyMeters] = useState<number | null>(null);
+  const [locationSource, setLocationSource] = useState<LocationSource | null>(null);
+  const [suggestedUbigeo, setSuggestedUbigeo] = useState<UbigeoMatch | null>(null);
   const [isDefault, setIsDefault] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const streetAutoFilledRef = useRef(false);
 
   // Cascading options
   const departments = useMemo(() => getDepartments(), []);
@@ -81,6 +94,10 @@ export function AddressModal({
         setUbigeoCode(addressToEdit.ubigeoCode || '');
         setAddressLine(addressToEdit.streetAddress || addressToEdit.addressLine || '');
         setReference(addressToEdit.reference || '');
+        setLatitude(addressToEdit.latitude ?? null);
+        setLongitude(addressToEdit.longitude ?? null);
+        setLocationAccuracyMeters(addressToEdit.locationAccuracyMeters ?? null);
+        setLocationSource(addressToEdit.locationSource ?? null);
         setIsDefault(addressToEdit.isDefault);
       } else {
         setAlias('');
@@ -92,8 +109,14 @@ export function AddressModal({
         setUbigeoCode('');
         setAddressLine('');
         setReference('');
+        setLatitude(null);
+        setLongitude(null);
+        setLocationAccuracyMeters(null);
+        setLocationSource(null);
         setIsDefault(isFirstAddress);
       }
+      setSuggestedUbigeo(null);
+      streetAutoFilledRef.current = false;
       setErrors({});
     }
   }, [isOpen, addressToEdit, isFirstAddress]);
@@ -186,6 +209,35 @@ export function AddressModal({
       return;
     }
 
+    let finalLat = latitude;
+    let finalLng = longitude;
+    let finalAccuracy = locationAccuracyMeters;
+    let finalSource = locationSource;
+
+    // Fallback transparente: si el usuario solo llenó texto + UBIGEO sin tocar el mapa,
+    // intentamos geocodificar una vez sin pedirle coordenadas ni bloquear el guardado.
+    if (finalLat == null || finalLng == null) {
+      try {
+        const query = [addressLine.trim(), district, province, department, 'Perú']
+          .filter(Boolean)
+          .join(', ');
+        const found = await geocodingService.search(
+          query,
+          -12.046374,
+          -77.042793,
+          AbortSignal.timeout(2500)
+        );
+        if (found.length > 0) {
+          finalLat = Number(found[0].latitude.toFixed(6));
+          finalLng = Number(found[0].longitude.toFixed(6));
+          finalAccuracy = null;
+          finalSource = 'GEOCODING_SEARCH';
+        }
+      } catch {
+        // Guardar sin coordenadas si el proveedor no responde
+      }
+    }
+
     try {
       await onSubmit({
         alias: alias.trim(),
@@ -198,6 +250,10 @@ export function AddressModal({
         streetAddress: addressLine.trim(),
         addressLine: addressLine.trim(),
         reference: reference.trim() || null,
+        latitude: finalLat,
+        longitude: finalLng,
+        locationAccuracyMeters: finalAccuracy,
+        locationSource: finalSource,
         isDefault: isFirstAddress ? true : isDefault,
       });
       onClose();
@@ -206,12 +262,59 @@ export function AddressModal({
     }
   };
 
+  const handleMapLocationChange = (loc: SelectedMapLocation) => {
+    setLatitude(loc.latitude);
+    setLongitude(loc.longitude);
+    setLocationAccuracyMeters(loc.accuracyMeters);
+    setLocationSource(loc.source);
+
+    const geo = loc.geocodingResult;
+    if (!geo) return;
+
+    const detectedStreet = geo.road
+      ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
+      : geo.displayName.split(',')[0]?.trim();
+
+    if (detectedStreet && (!addressLine.trim() || streetAutoFilledRef.current)) {
+      streetAutoFilledRef.current = true;
+      setAddressLine(detectedStreet);
+    }
+
+    const match = matchUbigeoFromGeocoding(geo);
+    if (match) {
+      if (!ubigeoCode) {
+        setDepartment(match.department);
+        setProvince(match.province);
+        setDistrict(match.district);
+        setUbigeoCode(match.ubigeoCode);
+        setSuggestedUbigeo(null);
+      } else if (match.ubigeoCode !== ubigeoCode) {
+        setSuggestedUbigeo(match);
+      } else {
+        setSuggestedUbigeo(null);
+      }
+    }
+  };
+
+  const applySuggestedUbigeo = () => {
+    if (!suggestedUbigeo) return;
+    setDepartment(suggestedUbigeo.department);
+    setProvince(suggestedUbigeo.province);
+    setDistrict(suggestedUbigeo.district);
+    setUbigeoCode(suggestedUbigeo.ubigeoCode);
+    setSuggestedUbigeo(null);
+  };
+
+  const mapSearchHint = [addressLine.trim(), district, province, department]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="address-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-xs overflow-y-auto overscroll-contain"
     >
       <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xl max-w-xl w-full my-8 overflow-hidden">
         {/* Header */}
@@ -291,6 +394,7 @@ export function AddressModal({
             <input
               id="address-recipient"
               type="text"
+              autoComplete="name"
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
               placeholder="Nombre y apellido completo"
@@ -299,6 +403,32 @@ export function AddressModal({
             />
             {errors.recipientName && (
               <p className="text-xs text-rose-600 mt-1 font-medium">{errors.recipientName}</p>
+            )}
+          </div>
+
+          {/* Selector interactivo de mapa + GPS + geocoding Perú */}
+          <div className="p-4 rounded-xl bg-stone-50/80 border border-stone-200/80 space-y-3">
+            <AddressMapPicker
+              latitude={latitude}
+              longitude={longitude}
+              accuracyMeters={locationAccuracyMeters}
+              initialSearchHint={mapSearchHint}
+              onLocationChange={handleMapLocationChange}
+            />
+
+            {suggestedUbigeo && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                <span>
+                  Distrito detectado en el mapa: <strong>{suggestedUbigeo.district}</strong> ({suggestedUbigeo.province})
+                </span>
+                <button
+                  type="button"
+                  onClick={applySuggestedUbigeo}
+                  className="px-2.5 py-1 rounded-full bg-[#005141] text-white text-[11px] font-bold hover:bg-[#003d31] transition-colors cursor-pointer shrink-0"
+                >
+                  Aplicar
+                </button>
+              </div>
             )}
           </div>
 
@@ -396,8 +526,12 @@ export function AddressModal({
             <input
               id="address-line"
               type="text"
+              autoComplete="street-address"
               value={addressLine}
-              onChange={(e) => setAddressLine(e.target.value)}
+              onChange={(e) => {
+                streetAutoFilledRef.current = false;
+                setAddressLine(e.target.value);
+              }}
               placeholder="Ej. Av. Larco 1234, Dpto. 402, Urb. San Antonio"
               className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
               maxLength={255}

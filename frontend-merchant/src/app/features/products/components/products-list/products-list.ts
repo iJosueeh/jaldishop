@@ -12,11 +12,12 @@ import {
   matVisibilityOutline,
 } from '@ng-icons/material-symbols/outline';
 import { Product } from '../../../../core/models/product.models';
+import { SkeletonTableComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
   selector: 'app-products-list',
   standalone: true,
-  imports: [CommonModule, NgIcon],
+  imports: [CommonModule, NgIcon, SkeletonTableComponent],
   viewProviders: [
     provideIcons({
       matAddOutline,

@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { SlicePipe } from '@angular/common';
 import { AdminStoreSummary } from '../../../../../core/models/admin.models';
+import { SkeletonTableComponent } from '../../../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matStorefrontOutline,
@@ -8,7 +9,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [SlicePipe, NgIcon],
+  imports: [SlicePipe, NgIcon, SkeletonTableComponent],
   providers: [provideIcons({ matStorefrontOutline, matVisibilityOutline })],
   selector: 'app-admin-stores-table',
   styleUrl: './admin-stores-table.css',
@@ -16,6 +17,7 @@ import {
 })
 export class AdminStoresTable {
   readonly stores = input.required<AdminStoreSummary[]>();
+  readonly isLoading = input<boolean>(false);
   readonly selectStore = output<AdminStoreSummary>();
   readonly toggleStatus = output<AdminStoreSummary>();
 }

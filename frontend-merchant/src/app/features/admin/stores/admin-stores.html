@@ -19,6 +19,7 @@
   <!-- Tabla de Datos de Tiendas -->
   <app-admin-stores-table
     [stores]="paginatedStores()"
+    [isLoading]="adminService.initialLoadingStores?.() ?? false"
     (selectStore)="onSelectStore($event)"
     (toggleStatus)="onOpenStatusModal($event)"
   />

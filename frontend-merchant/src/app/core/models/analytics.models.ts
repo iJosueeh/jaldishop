@@ -51,6 +51,43 @@ export interface CapacityDemandSummary {
   notes: string | null;
 }
 
+export interface DailyAnalyticsPoint {
+  date: string; // ISO YYYY-MM-DD
+  grossSales: number;
+  commissions: number;
+  netRevenue: number;
+  ordersCount: number;
+}
+
+export interface CommissionSummary {
+  totalCommissions: number;
+  netMerchantRevenue: number;
+  effectiveCommissionRate: number;
+}
+
+export interface DistributionBucket {
+  key: string;
+  label: string;
+  count: number;
+  amount: number;
+}
+
+export interface MerchantAnalyticsDistributions {
+  byDeliveryMode: DistributionBucket[];
+  byPaymentMethod: DistributionBucket[];
+  byOrderStatus: DistributionBucket[];
+}
+
+export interface PreviousPeriodSummary {
+  grossSales: number;
+  netRevenue: number;
+  averageTicket: number;
+  ordersCount: number;
+  completedOrdersCount: number;
+  cancelledOrdersCount: number;
+  totalCommissions: number;
+}
+
 export interface MerchantAnalyticsSummaryResponse {
   storeId: string;
   period: PeriodResponse;
@@ -58,6 +95,10 @@ export interface MerchantAnalyticsSummaryResponse {
   financial: FinancialSummary;
   topProducts: ProductSalesRank[];
   capacityDemand: CapacityDemandSummary;
+  dailySeries?: DailyAnalyticsPoint[];
+  commissions?: CommissionSummary;
+  distributions?: MerchantAnalyticsDistributions;
+  previousPeriod?: PreviousPeriodSummary;
 }
 
 export type AnalyticsDateRangePreset = '7D' | '30D' | '90D' | 'CUSTOM';

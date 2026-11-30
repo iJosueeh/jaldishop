@@ -79,4 +79,32 @@ describe('Pagination', () => {
     component.onNext();
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it('debe truncar con elipsis cuando hay más de 7 páginas y marcar aria-current="page"', () => {
+    componentRef.setInput('totalItems', 200);
+    componentRef.setInput('pageSize', 10);
+    componentRef.setInput('currentPage', 10);
+    fixture.detectChanges();
+
+    expect(component.visiblePages()).toEqual([1, 'ellipsis', 9, 10, 11, 'ellipsis', 20]);
+    const activeBtn = fixture.nativeElement.querySelector('[aria-current="page"]') as HTMLButtonElement;
+    expect(activeBtn).toBeTruthy();
+    expect(activeBtn.textContent?.trim()).toBe('10');
+  });
+
+  it('debe emitir pageSizeChange cuando se selecciona un nuevo tamaño de página', () => {
+    componentRef.setInput('totalItems', 50);
+    componentRef.setInput('pageSize', 9);
+    componentRef.setInput('pageSizeOptions', [9, 18, 36]);
+    fixture.detectChanges();
+
+    const spy = vi.fn();
+    component.pageSizeChange.subscribe(spy);
+
+    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(select).toBeTruthy();
+    select.value = '18';
+    select.dispatchEvent(new Event('change'));
+    expect(spy).toHaveBeenCalledWith(18);
+  });
 });

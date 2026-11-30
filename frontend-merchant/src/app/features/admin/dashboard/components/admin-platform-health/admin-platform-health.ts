@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AdminDashboardMetrics } from '../../../../../core/models/admin.models';
+import { SkeletonBlockComponent } from '../../../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCheckCircleOutline,
@@ -11,7 +12,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [CommonModule, NgIcon],
+  imports: [CommonModule, NgIcon, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matCheckCircleOutline,

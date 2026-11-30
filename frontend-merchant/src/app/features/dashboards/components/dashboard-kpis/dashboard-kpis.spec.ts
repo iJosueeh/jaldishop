@@ -196,7 +196,8 @@ describe('DashboardKpis', () => {
     fixture.detectChanges();
 
     let compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Cargando...');
+    expect(compiled.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(compiled.textContent).toContain('Consultando contadores del día operativo...');
 
     orderService.isTodayCountsLoading.set(false);
     orderService.todayCountsError.set('Error al consultar contadores del día');

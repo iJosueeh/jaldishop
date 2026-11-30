@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Service, signal } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
 
 export interface GeocodingResult {
   displayName: string;
@@ -70,34 +71,23 @@ export class GeocodingService {
     this.searchError.set(null);
 
     const encoded = encodeURIComponent(normalized);
-    const photonUrl = `https://photon.komoot.io/api/?q=${encoded}&limit=6&lat=${userLat}&lon=${userLon}`;
+    const proxyUrl = `${environment.apiUrl}/geocoding/search?q=${encoded}&lat=${userLat}&lon=${userLon}`;
 
-    return this.http.get<any>(photonUrl).pipe(
-      map((response) => this.mapPhotonFeatures(response?.features, normalized, userLat, userLon)),
-      switchMap((photonResults) => {
-        if (photonResults.length > 0) {
-          return of(photonResults);
-        }
-
-        const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encoded}&countrycodes=pe&limit=6&addressdetails=1`;
-        return this.http.get<any[]>(nominatimUrl).pipe(
-          map((items) => this.mapNominatimItems(items)),
-          switchMap((nomResults) => {
-            if (nomResults.length > 0) {
-              return of(nomResults);
+    return this.http.get<GeocodingResult[]>(proxyUrl).pipe(
+      map((items) => (Array.isArray(items) ? items : [])),
+      catchError(() => {
+        const photonUrl = `https://photon.komoot.io/api/?q=${encoded}&limit=6&lat=${userLat}&lon=${userLon}&bbox=-81.4,-18.4,-68.6,-0.03`;
+        return this.http.get<any>(photonUrl).pipe(
+          map((response) => this.mapPhotonFeatures(response?.features, normalized, userLat, userLon)),
+          switchMap((photonResults) => {
+            if (photonResults.length > 0) {
+              return of(photonResults);
             }
-
-            const queryWithoutNumbers = normalized.replace(/\b\d{1,6}\b/g, '').replace(/\s+/g, ' ').trim();
-            if (queryWithoutNumbers.length >= 4 && queryWithoutNumbers !== normalized) {
-              const encFallback = encodeURIComponent(queryWithoutNumbers);
-              const fallbackPhoton = `https://photon.komoot.io/api/?q=${encFallback}&limit=5&lat=${userLat}&lon=${userLon}`;
-              return this.http.get<any>(fallbackPhoton).pipe(
-                map((fbRes) => this.mapPhotonFeatures(fbRes?.features, queryWithoutNumbers, userLat, userLon)),
-                catchError(() => of([])),
-              );
-            }
-
-            return of([]);
+            const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encoded}&countrycodes=pe&limit=6&addressdetails=1`;
+            return this.http.get<any[]>(nominatimUrl).pipe(
+              map((items) => this.mapNominatimItems(items)),
+              catchError(() => of([])),
+            );
           }),
           catchError(() => of([])),
         );
@@ -116,44 +106,49 @@ export class GeocodingService {
   }
 
   reverseGeocode(latitude: number, longitude: number): Observable<GeocodingResult | null> {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
-    return this.http.get<any>(url).pipe(
-      map((item) => {
-        if (!item || !item.display_name) return null;
-        const addr = item.address || {};
+    const proxyUrl = `${environment.apiUrl}/geocoding/reverse?lat=${latitude}&lon=${longitude}`;
+    return this.http.get<GeocodingResult | null>(proxyUrl).pipe(
+      catchError(() => {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
+        return this.http.get<any>(url).pipe(
+          map((item) => {
+            if (!item || !item.display_name) return null;
+            const addr = item.address || {};
 
-        const street = addr.road || addr.pedestrian || addr.footway || addr.path || addr.amenity || addr.building || '';
-        const houseNumber = addr.house_number ? ` ${addr.house_number}` : '';
-        const streetWithNumber = street ? `${street}${houseNumber}` : '';
-        const zone = addr.neighbourhood || addr.quarter || addr.residential || '';
-        const district = addr.suburb || addr.city_district || addr.district || addr.town || addr.village || '';
-        const city = addr.city || addr.county || addr.province || addr.state || 'Lima';
-        const state = addr.state;
+            const street = addr.road || addr.pedestrian || addr.footway || addr.path || addr.amenity || addr.building || '';
+            const houseNumber = addr.house_number ? ` ${addr.house_number}` : '';
+            const streetWithNumber = street ? `${street}${houseNumber}` : '';
+            const zone = addr.neighbourhood || addr.quarter || addr.residential || '';
+            const district = addr.suburb || addr.city_district || addr.district || addr.town || addr.village || '';
+            const city = addr.city || addr.county || addr.province || addr.state || 'Lima';
+            const state = addr.state;
 
-        let formatted: string;
-        if (streetWithNumber || zone || district) {
-          formatted = this.cleanAddressSegments([
-            streetWithNumber,
-            zone,
-            district,
-            city,
-            addr.country || 'Perú',
-          ]);
-        } else {
-          formatted = this.cleanDisplayName(item.display_name);
-        }
+            let formatted: string;
+            if (streetWithNumber || zone || district) {
+              formatted = this.cleanAddressSegments([
+                streetWithNumber,
+                zone,
+                district,
+                city,
+                addr.country || 'Perú',
+              ]);
+            } else {
+              formatted = this.cleanDisplayName(item.display_name);
+            }
 
-        return {
-          displayName: formatted,
-          latitude: parseFloat(item.lat),
-          longitude: parseFloat(item.lon),
-          road: street,
-          suburb: district || zone,
-          city: city,
-          state: state,
-        };
+            return {
+              displayName: formatted,
+              latitude: parseFloat(item.lat),
+              longitude: parseFloat(item.lon),
+              road: street,
+              suburb: district || zone,
+              city: city,
+              state: state,
+            };
+          }),
+          catchError(() => of(null)),
+        );
       }),
-      catchError(() => of(null)),
     );
   }
 

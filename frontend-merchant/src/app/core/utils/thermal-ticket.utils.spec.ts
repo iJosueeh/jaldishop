@@ -162,6 +162,7 @@ describe('thermal-ticket.utils', () => {
         receiptTypeCode: '01',
         receiptTypeName: 'Factura Electrónica',
         receiptFullNumber: 'F001-00000005',
+        receiptIssuedAt: '2026-11-28T18:30:00Z',
         customerDocType: 'RUC',
         customerDocNumber: '20131312955',
         igvRate: 18,
@@ -174,8 +175,39 @@ describe('thermal-ticket.utils', () => {
 
     expect(facturaTicket).toContain('RUC: 20100070970');
     expect(facturaTicket).toContain('F001-00000005');
+    expect(facturaTicket).toContain('Ref. Pedido: #ORD-00000042');
+    expect(facturaTicket).toContain('2026-11-28 18:30');
     expect(facturaTicket).toContain('RUC: 20131312955');
     expect(facturaTicket).toContain('OP. GRAVADA:');
     expect(facturaTicket).toContain('IGV (18%):');
+    expect(facturaTicket).toContain('REPRESENTACION IMPRESA');
+    expect(facturaTicket).not.toContain('*** FIN DE COMANDA ***');
+  });
+
+  it('debe diferenciar Nota de Venta (00) sin valor tributario SUNAT ni desglose IGV', () => {
+    const notaTicket = generateAsciiTicket(
+      {
+        ...sampleOrder,
+        emitterLegalName: 'Tienda Formalizando',
+        emitterTaxIdType: 'DNI',
+        emitterTaxIdNumber: '44556677',
+        emitterTaxRegime: 'NONE',
+        receiptTypeCode: '00',
+        receiptTypeName: 'Nota de Venta / Ticket',
+        receiptFullNumber: 'NV01-00000003',
+        receiptIssuedAt: '2026-11-28T19:00:00Z',
+        igvRate: 0,
+      },
+      'Tienda Formalizando',
+      42,
+    );
+
+    expect(notaTicket).toContain('NOTA DE VENTA');
+    expect(notaTicket).toContain('NV01-00000003');
+    expect(notaTicket).toContain('SIN VALOR TRIBUTARIO SUNAT');
+    expect(notaTicket).toContain('DOC. INTERNO - NO VALIDO CRED. FISCAL');
+    expect(notaTicket).not.toContain('OP. GRAVADA:');
+    expect(notaTicket).not.toContain('IGV (0%):');
+    expect(notaTicket).not.toContain('REPRESENTACION IMPRESA');
   });
 });

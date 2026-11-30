@@ -17,9 +17,10 @@ import {
 import { OrderService } from '../../../../core/services/order.service';
 import { OrderDetailsDrawer } from '../order-details-drawer/order-details-drawer';
 import { ConfirmModal } from '../../../../shared/components/confirm-modal/confirm-modal';
+import { SkeletonBlockComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
-  imports: [RouterLink, NgIcon, OrderDetailsDrawer, ConfirmModal],
+  imports: [RouterLink, NgIcon, OrderDetailsDrawer, ConfirmModal, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matArrowForwardOutline,
@@ -73,16 +74,18 @@ export class PriorityOrders implements OnInit {
   }
 
   readonly orders = computed<DashboardPriorityOrder[]>(() => {
-    return this.orderService
-      .orders()
+    const dash = this.orderService.dashboardOrders?.() ?? [];
+    const source = dash.length > 0 ? dash : this.orderService.orders();
+    return source
       .filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED')
       .sort((a, b) => (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0))
       .map((o) => this.mapToDashboardOrder(o));
   });
 
   ngOnInit(): void {
-    if (this.orderService.orders().length === 0) {
-      this.orderService.loadOrders().subscribe();
+    const dash = this.orderService.dashboardOrders?.() ?? [];
+    if (this.orderService.orders().length === 0 || dash.length === 0) {
+      this.orderService.loadOrders(0, 20, 'ALL', undefined, '').subscribe({ error: () => {} });
     }
   }
 

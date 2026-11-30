@@ -1,15 +1,18 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../../core/services/auth-service';
+import { StoreService } from '../../../core/services/store.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matStorefrontOutline,
@@ -39,15 +42,21 @@ export type PortalContext = 'MERCHANT' | 'ADMIN';
 })
 export class ContextSwitcher {
   readonly authService = inject(AuthService);
+  private readonly storeService = inject(StoreService, { optional: true });
   private readonly router = inject(Router);
   private readonly elementRef = inject(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isOpen = signal<boolean>(false);
   readonly currentUrl = signal<string>(this.router.url || '');
+  readonly activeStoreName = computed(() => this.storeService?.storeName?.() || 'Mi Tienda');
 
   constructor() {
     this.router.events
-      ?.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      ?.pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
       ?.subscribe((e) => {
         this.currentUrl.set(e.urlAfterRedirects || e.url);
       });

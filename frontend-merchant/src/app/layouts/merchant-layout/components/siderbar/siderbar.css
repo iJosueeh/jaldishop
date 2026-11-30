@@ -1,0 +1,14 @@
+/* Merchant Sidebar: foco visible de alto contraste sobre fondo oscuro y reduced-motion */
+.focus-ring:focus-visible {
+  outline: 2px solid var(--color-primary-fixed-dim);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(153, 246, 228, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  aside,
+  aside * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

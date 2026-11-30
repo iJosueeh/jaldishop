@@ -1,0 +1,160 @@
+<div class="flex flex-col gap-6">
+  <!-- Enlace rápido hacia Liquidaciones con saldo disponible -->
+  <div class="px-4 py-3 rounded-2xl bg-card border border-border shadow-2xs flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+        <ng-icon name="matAccountBalanceWalletOutline" class="text-lg" />
+      </div>
+      <div class="min-w-0">
+        <span class="text-xs text-muted-foreground font-medium">Saldo disponible para retiro</span>
+        <div class="text-base font-black text-foreground font-mono tabular-nums">
+          S/ {{ availableBalance().toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+        </div>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      (click)="goToSettlements.emit()"
+      class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary/15 text-primary text-xs font-bold transition-colors cursor-pointer"
+    >
+      <span>Ir a Liquidaciones & Pagos</span>
+      <ng-icon name="matArrowForwardOutline" class="text-sm" />
+    </button>
+  </div>
+
+  <!-- Estado de Error Severo -->
+  @if (error() && !summary()) {
+    <div class="p-6 rounded-2xl bg-destructive/10 border border-destructive/20 flex flex-col items-center text-center gap-3">
+      <div class="w-12 h-12 rounded-full bg-destructive/20 text-destructive flex items-center justify-center">
+        <ng-icon name="matErrorOutline" class="text-2xl" />
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-foreground">Error al cargar datos financieros</h3>
+        <p class="text-sm text-muted-foreground mt-1">{{ error() }}</p>
+      </div>
+      <button
+        type="button"
+        (click)="retry()"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-destructive text-destructive-foreground font-semibold text-xs hover:bg-destructive/90 transition-colors cursor-pointer"
+      >
+        <ng-icon name="matRefreshOutline" class="text-base" />
+        <span>Reintentar</span>
+      </button>
+    </div>
+  }
+
+  <!-- Estado de Carga Inicial (Skeleton SWR sin CLS) -->
+  @if (isLoading() && !summary()) {
+    <div
+      class="skeleton-container flex flex-col gap-6"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando análisis financiero..."
+    >
+      <span class="sr-only">Cargando análisis financiero...</span>
+      <app-skeleton-card-grid
+        variant="kpi"
+        [count]="5"
+        gridClass="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"
+        label="Cargando KPIs financieros..."
+      />
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" aria-hidden="true">
+        <app-skeleton-block variant="rect" widthClass="lg:col-span-2 w-full" heightClass="h-[340px]" roundedClass="rounded-2xl" />
+        <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-[340px]" roundedClass="rounded-2xl" />
+      </div>
+      <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-64" roundedClass="rounded-2xl" />
+    </div>
+  }
+
+  <!-- Contenido Principal -->
+  @if (summary()) {
+    <div class="flex flex-col gap-6 data-enter">
+      <!-- 1. KPIs Ejecutivos -->
+      <app-finances-kpis />
+
+      <!-- 2. Gráficos Dinámicos: Evolución Temporal + Distribución -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Evolución Ventas Brutas vs Ingresos Netos -->
+        <div class="lg:col-span-2 p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-foreground">Evolución Ventas Brutas vs Ingresos Netos</h2>
+              <p class="text-xs text-muted-foreground mt-0.5">
+                Serie diaria consolidada en zona horaria America/Lima
+              </p>
+            </div>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="flex items-center gap-1.5 font-medium text-muted-foreground">
+                <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span> Ventas Brutas
+              </span>
+              <span class="flex items-center gap-1.5 font-medium text-muted-foreground">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Ingresos Netos
+              </span>
+            </div>
+          </div>
+
+          <app-area-trend-chart
+            [data]="trendChartData()"
+            primaryLabel="Ventas Brutas"
+            secondaryLabel="Ingresos Netos"
+          />
+        </div>
+
+        <!-- Distribución Operativa -->
+        <div class="p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-4">
+          <div class="flex flex-col gap-2.5">
+            <div>
+              <h2 class="text-base font-bold text-foreground">Distribución de Ventas</h2>
+              <p class="text-xs text-muted-foreground mt-0.5">Desglose por canal, pago y estado</p>
+            </div>
+
+            <div class="flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border/50 w-full">
+              <button
+                type="button"
+                (click)="selectedDimension.set('DELIVERY')"
+                [class.bg-card]="selectedDimension() === 'DELIVERY'"
+                [class.text-primary]="selectedDimension() === 'DELIVERY'"
+                [class.shadow-2xs]="selectedDimension() === 'DELIVERY'"
+                class="flex-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+              >
+                Entrega
+              </button>
+              <button
+                type="button"
+                (click)="selectedDimension.set('PAYMENT')"
+                [class.bg-card]="selectedDimension() === 'PAYMENT'"
+                [class.text-primary]="selectedDimension() === 'PAYMENT'"
+                [class.shadow-2xs]="selectedDimension() === 'PAYMENT'"
+                class="flex-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+              >
+                Pago
+              </button>
+              <button
+                type="button"
+                (click)="selectedDimension.set('STATUS')"
+                [class.bg-card]="selectedDimension() === 'STATUS'"
+                [class.text-primary]="selectedDimension() === 'STATUS'"
+                [class.shadow-2xs]="selectedDimension() === 'STATUS'"
+                class="flex-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+              >
+                Estado
+              </button>
+            </div>
+          </div>
+
+          <app-donut-distribution-chart
+            [segments]="distributionSegments()"
+            [title]="distributionTitle()"
+          />
+        </div>
+      </div>
+
+      <!-- 3. Top Productos + Gráfico Horizontal -->
+      <app-top-products-card />
+
+      <!-- 4. Desglose Comercial & Transparencia -->
+      <app-commercial-breakdown />
+    </div>
+  }
+</div>

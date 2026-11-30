@@ -1,8 +1,24 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { catchError, finalize, Observable, of, switchMap, tap, throwError } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import {
+  auditTime,
+  catchError,
+  filter,
+  finalize,
+  identity,
+  map,
+  merge,
+  MonoTypeOperatorFunction,
+  Observable,
+  of,
+  switchMap,
+  tap,
+  throwError,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  BillingPageResponse,
   FiscalReceiptResponse,
   MerchantBillingSummaryResponse,
   MerchantPayoutBatchResponse,
@@ -28,10 +44,38 @@ export class BillingService {
   readonly batches = signal<MerchantPayoutBatchResponse[]>([]);
   readonly receipts = signal<FiscalReceiptResponse[]>([]);
   readonly isLoading = signal<boolean>(false);
+  readonly isRefreshing = signal<boolean>(false);
+  readonly initialLoading = computed(() => this.isLoading() && this.summary() === null);
   readonly isBatchesLoading = signal<boolean>(false);
+  readonly isBatchesRefreshing = signal<boolean>(false);
   readonly isReceiptsLoading = signal<boolean>(false);
+  readonly isReceiptsRefreshing = signal<boolean>(false);
   readonly isRequestingPayout = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  readonly isViewActive = signal<boolean>(false);
+  readonly isOutdated = signal<boolean>(false);
+
+  readonly batchesPage = signal<number>(0);
+  readonly batchesPageSize = signal<number>(10);
+  readonly batchesTotalElements = signal<number>(0);
+  readonly batchesTotalPages = signal<number>(0);
+
+  readonly receiptsPage = signal<number>(0);
+  readonly receiptsPageSize = signal<number>(10);
+  readonly receiptsTotalElements = signal<number>(0);
+  readonly receiptsTotalPages = signal<number>(0);
+  readonly receiptsDocTypeFilter = signal<string>('');
+
+  readonly hasBatchesLoaded = signal<boolean>(false);
+  readonly hasReceiptsLoaded = signal<boolean>(false);
+  readonly initialBatchesLoading = computed(
+    () => this.isBatchesLoading() && !this.hasBatchesLoaded(),
+  );
+  readonly initialReceiptsLoading = computed(
+    () => this.isReceiptsLoading() && !this.hasReceiptsLoaded(),
+  );
+  private loadedStoreId: string | null = null;
+  private requestSequence = 0;
 
   readonly availableBalance = computed(() => this.summary()?.availableBalance ?? 0);
   readonly lockedBalance = computed(() => this.summary()?.lockedBalance ?? 0);
@@ -49,40 +93,57 @@ export class BillingService {
     this.initRealtimeSubscriptions();
   }
 
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
+
+  setViewActive(active: boolean): void {
+    this.isViewActive.set(active);
+  }
+
   private initRealtimeSubscriptions(): void {
     if (!this.invalidationBus) return;
 
-    const subOrderMutated = this.invalidationBus.orderMutated$.subscribe((event) => {
-      const activeStoreId = this.storeService.currentStore()?.id;
-      if (activeStoreId && event.storeId !== activeStoreId) return;
-      if (event.status === 'COMPLETED' || event.status === 'CANCELLED') {
+    this.invalidationBus.sessionCleared$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => this.clearCache());
+
+    const refreshTriggers$: Observable<unknown>[] = [
+      this.invalidationBus.orderMutated$.pipe(
+        filter((event) => {
+          if (event.source === 'OPTIMISTIC') return false;
+          const activeStoreId = this.storeService.currentStore()?.id;
+          if (activeStoreId && event.storeId !== activeStoreId) return false;
+          return event.status === 'COMPLETED' || event.status === 'CANCELLED';
+        }),
+      ),
+      this.invalidationBus.orderCreated$.pipe(
+        filter((event) => {
+          const activeStoreId = this.storeService.currentStore()?.id;
+          return !activeStoreId || event.storeId === activeStoreId;
+        }),
+      ),
+      this.invalidationBus.reconnected$,
+      this.invalidationBus.cacheInvalidated$.pipe(
+        filter((event) => event.module === 'BILLING' || event.module === 'STORE' || event.module === 'ALL'),
+      ),
+    ];
+
+    merge(...refreshTriggers$)
+      .pipe(auditTime(400), this.withDestroy())
+      .subscribe(() => {
+        if (!this.isViewActive() && this.summary() === null) {
+          this.isOutdated.set(true);
+          return;
+        }
         this.loadSummarySilently();
-      }
-    });
-
-    const subOrderCreated = this.invalidationBus.orderCreated$.subscribe((event) => {
-      const activeStoreId = this.storeService.currentStore()?.id;
-      if (activeStoreId && event.storeId !== activeStoreId) return;
-      this.loadSummarySilently();
-    });
-
-    const subReconnected = this.invalidationBus.reconnected$.subscribe(() => {
-      this.loadSummarySilently();
-      this.loadBatches().subscribe();
-    });
-
-    const subCacheInvalidated = this.invalidationBus.cacheInvalidated$.subscribe((event) => {
-      if (event.module === 'BILLING' || event.module === 'ALL') {
-        this.loadSummarySilently();
-      }
-    });
-
-    this.destroyRef?.onDestroy(() => {
-      subOrderMutated.unsubscribe();
-      subOrderCreated.unsubscribe();
-      subReconnected.unsubscribe();
-      subCacheInvalidated.unsubscribe();
-    });
+        if (this.isViewActive() || this.hasReceiptsLoaded()) {
+          this.loadReceipts(true).subscribe({ error: () => {} });
+        }
+        if (this.isViewActive() || this.hasBatchesLoaded()) {
+          this.loadBatches(true).subscribe({ error: () => {} });
+        }
+      });
   }
 
   private ensureBaseUrl(): Observable<string> {
@@ -102,7 +163,26 @@ export class BillingService {
   }
 
   loadSummary(silent = false): Observable<MerchantBillingSummaryResponse> {
-    if (!silent) {
+    const activeStoreId = this.storeService.currentStore()?.id ?? null;
+    if (activeStoreId && this.loadedStoreId && this.loadedStoreId !== activeStoreId) {
+      this.summary.set(null);
+      this.batches.set([]);
+      this.receipts.set([]);
+      this.batchesPage.set(0);
+    this.batchesTotalElements.set(0);
+    this.batchesTotalPages.set(0);
+    this.receiptsPage.set(0);
+    this.receiptsTotalElements.set(0);
+    this.receiptsTotalPages.set(0);
+    this.receiptsDocTypeFilter.set('');
+    this.hasBatchesLoaded.set(false);
+      this.hasReceiptsLoaded.set(false);
+    }
+
+    const seq = ++this.requestSequence;
+    if (silent && this.summary() !== null) {
+      this.isRefreshing.set(true);
+    } else if (!silent) {
       this.isLoading.set(true);
     }
     this.error.set(null);
@@ -110,13 +190,20 @@ export class BillingService {
     return this.ensureBaseUrl().pipe(
       switchMap((url) => this.http.get<MerchantBillingSummaryResponse>(`${url}/summary`)),
       tap((res) => {
+        if (seq !== this.requestSequence) return;
+        this.loadedStoreId = this.storeService.currentStore()?.id ?? this.loadedStoreId;
         this.summary.set(res);
+        this.isOutdated.set(false);
         this.isLoading.set(false);
+        this.isRefreshing.set(false);
       }),
       catchError((err) => {
-        this.isLoading.set(false);
-        const msg = err.error?.message || 'Error al cargar balance de liquidaciones';
-        this.error.set(msg);
+        if (seq === this.requestSequence) {
+          this.isLoading.set(false);
+          this.isRefreshing.set(false);
+          const msg = err.error?.message || 'Error al cargar balance de liquidaciones';
+          this.error.set(msg);
+        }
         return throwError(() => err);
       }),
     );
@@ -128,17 +215,37 @@ export class BillingService {
     });
   }
 
-  loadBatches(): Observable<MerchantPayoutBatchResponse[]> {
-    this.isBatchesLoading.set(true);
+  loadBatches(
+    silent = false,
+    page = this.batchesPage(),
+    size = this.batchesPageSize(),
+  ): Observable<MerchantPayoutBatchResponse[]> {
+    if (silent && this.hasBatchesLoaded() && this.batches().length > 0) {
+      this.isBatchesRefreshing.set(true);
+    } else {
+      this.isBatchesLoading.set(true);
+    }
+
+    const params = new HttpParams().set('page', page).set('size', size);
 
     return this.ensureBaseUrl().pipe(
-      switchMap((url) => this.http.get<MerchantPayoutBatchResponse[]>(`${url}/payouts`)),
-      tap((list) => {
-        this.batches.set(list);
+      switchMap((url) =>
+        this.http.get<BillingPageResponse<MerchantPayoutBatchResponse>>(`${url}/payouts/page`, { params }),
+      ),
+      tap((res) => {
+        this.batches.set(res.items);
+        this.batchesPage.set(res.page);
+        this.batchesPageSize.set(res.size);
+        this.batchesTotalElements.set(res.totalElements);
+        this.batchesTotalPages.set(res.totalPages);
+        this.hasBatchesLoaded.set(true);
         this.isBatchesLoading.set(false);
+        this.isBatchesRefreshing.set(false);
       }),
+      map((res) => res.items),
       catchError((err) => {
         this.isBatchesLoading.set(false);
+        this.isBatchesRefreshing.set(false);
         return throwError(() => err);
       }),
     );
@@ -219,7 +326,6 @@ export class BillingService {
             payoutDestination: saved,
           });
         }
-        this.loadSummarySilently();
 
         const storeId = this.storeService.currentStore()?.id;
         if (storeId) {
@@ -234,17 +340,70 @@ export class BillingService {
     );
   }
 
-  loadReceipts(): Observable<FiscalReceiptResponse[]> {
-    this.isReceiptsLoading.set(true);
+  loadReceipts(
+    silent = false,
+    page = this.receiptsPage(),
+    size = this.receiptsPageSize(),
+    documentTypeCode = this.receiptsDocTypeFilter(),
+  ): Observable<FiscalReceiptResponse[]> {
+    if (silent && this.hasReceiptsLoaded() && this.receipts().length > 0) {
+      this.isReceiptsRefreshing.set(true);
+    } else {
+      this.isReceiptsLoading.set(true);
+    }
+
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (documentTypeCode) {
+      params = params.set('documentTypeCode', documentTypeCode);
+    }
+
     return this.ensureBaseUrl().pipe(
-      switchMap((url) => this.http.get<FiscalReceiptResponse[]>(`${url}/receipts`)),
-      tap((list) => {
-        this.receipts.set(list);
+      switchMap((url) =>
+        this.http.get<BillingPageResponse<FiscalReceiptResponse>>(`${url}/receipts/page`, { params }),
+      ),
+      tap((res) => {
+        this.receipts.set(res.items);
+        this.receiptsPage.set(res.page);
+        this.receiptsPageSize.set(res.size);
+        this.receiptsTotalElements.set(res.totalElements);
+        this.receiptsTotalPages.set(res.totalPages);
+        this.receiptsDocTypeFilter.set(documentTypeCode);
+        this.hasReceiptsLoaded.set(true);
       }),
+      map((res) => res.items),
       catchError((err) => {
         return throwError(() => err);
       }),
-      finalize(() => this.isReceiptsLoading.set(false)),
+      finalize(() => {
+        this.isReceiptsLoading.set(false);
+        this.isReceiptsRefreshing.set(false);
+      }),
     );
+  }
+
+  clearCache(): void {
+    this.requestSequence++;
+    this.loadedStoreId = null;
+    this.summary.set(null);
+    this.batches.set([]);
+    this.receipts.set([]);
+    this.batchesPage.set(0);
+    this.batchesTotalElements.set(0);
+    this.batchesTotalPages.set(0);
+    this.receiptsPage.set(0);
+    this.receiptsTotalElements.set(0);
+    this.receiptsTotalPages.set(0);
+    this.receiptsDocTypeFilter.set('');
+    this.hasBatchesLoaded.set(false);
+    this.hasReceiptsLoaded.set(false);
+    this.isLoading.set(false);
+    this.isRefreshing.set(false);
+    this.isBatchesLoading.set(false);
+    this.isBatchesRefreshing.set(false);
+    this.isReceiptsLoading.set(false);
+    this.isReceiptsRefreshing.set(false);
+    this.isRequestingPayout.set(false);
+    this.isOutdated.set(false);
+    this.error.set(null);
   }
 }

@@ -23,6 +23,7 @@ describe('AdminSettings', () => {
   beforeEach(async () => {
     adminServiceMock = {
       settings: signal(initialSettings),
+      isLoadingSettings: signal(false),
       loadSettings: vi.fn().mockReturnValue(of(initialSettings)),
       updateSettings: vi.fn(),
       saveSettings: vi.fn(),
@@ -49,6 +50,15 @@ describe('AdminSettings', () => {
   it('debe crearse correctamente e iniciar en la pestaña general', () => {
     expect(component).toBeTruthy();
     expect(component.currentTab()).toBe('general');
+  });
+
+  it('debe mostrar skeleton con aria-busy cuando isLoadingSettings es true y no hay datos', () => {
+    adminServiceMock.settings.set(null);
+    adminServiceMock.isLoadingSettings.set(true);
+    fixture.detectChanges();
+
+    const skeleton = fixture.nativeElement.querySelector('[aria-busy="true"]') as HTMLElement;
+    expect(skeleton).toBeTruthy();
   });
 
   it('debe cambiar de pestaña con setTab()', () => {

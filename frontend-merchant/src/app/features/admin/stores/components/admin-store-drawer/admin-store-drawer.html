@@ -152,9 +152,10 @@
           </div>
 
           @if (isLoadingDetail()) {
-            <div class="space-y-2 animate-pulse">
-              <div class="h-3 bg-surface-container-high rounded-full w-3/4"></div>
-              <div class="h-3 bg-surface-container-high rounded-full w-1/2"></div>
+            <div class="skeleton-container space-y-2" role="status" aria-busy="true" aria-label="Cargando detalle fiscal...">
+              <span class="sr-only">Cargando detalle fiscal...</span>
+              <app-skeleton-block widthClass="w-3/4" heightClass="h-3" />
+              <app-skeleton-block widthClass="w-1/2" heightClass="h-3" />
             </div>
           } @else {
             <div class="space-y-2 text-xs">
@@ -206,7 +207,7 @@
               }
             </span>
             @if (isLoadingDetail()) {
-              <div class="h-4 w-16 bg-surface-container-high rounded animate-pulse"></div>
+              <app-skeleton-block widthClass="w-16" heightClass="h-4" />
             } @else if (detail?.payoutDestination) {
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary-container/20 text-secondary text-[10px] font-extrabold uppercase" title="Dato financiero enmascarado por política de seguridad y privacidad">
                 <ng-icon name="matLockOutline" class="text-xs" />
@@ -221,9 +222,10 @@
 
           <div class="space-y-2 text-xs">
             @if (isLoadingDetail()) {
-              <div class="space-y-2 animate-pulse">
-                <div class="h-3 bg-surface-container-high rounded-full w-3/4"></div>
-                <div class="h-3 bg-surface-container-high rounded-full w-1/2"></div>
+              <div class="skeleton-container space-y-2" role="status" aria-busy="true" aria-label="Cargando cuenta de liquidación...">
+                <span class="sr-only">Cargando cuenta de liquidación...</span>
+                <app-skeleton-block widthClass="w-3/4" heightClass="h-3" />
+                <app-skeleton-block widthClass="w-1/2" heightClass="h-3" />
               </div>
             } @else if (detail?.payoutDestination; as payout) {
               <div class="flex items-center justify-between">

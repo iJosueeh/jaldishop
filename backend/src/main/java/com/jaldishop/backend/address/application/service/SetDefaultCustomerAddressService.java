@@ -48,6 +48,8 @@ public class SetDefaultCustomerAddressService {
                 address.getReference(),
                 address.getLatitude(),
                 address.getLongitude(),
+                address.getLocationAccuracyMeters(),
+                address.getLocationSource(),
                 address.isDefault(),
                 address.getCreatedAt(),
                 address.getUpdatedAt()

@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/public-settings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/platform-settings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/marketplace/active-banner").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/geocoding/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/checkout/validate-promo").permitAll()
                         .requestMatchers(
                                 "/api/v1/health",

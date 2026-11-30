@@ -1,6 +1,19 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
-import { catchError, finalize, Observable, of, tap, throwError } from 'rxjs';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  auditTime,
+  catchError,
+  filter,
+  finalize,
+  identity,
+  merge,
+  MonoTypeOperatorFunction,
+  Observable,
+  of,
+  tap,
+  throwError,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Notification, UnreadCountResponse } from '../models/notification.models';
 import { TokenService } from './token-service';
@@ -13,6 +26,7 @@ export class NotificationService {
   private readonly http = inject(HttpClient);
   private readonly tokenService = inject(TokenService);
   private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef, { optional: true });
   private readonly baseUrl = `${environment.apiUrl}/notifications`;
 
   private currentUserId: string | null = null;
@@ -21,10 +35,36 @@ export class NotificationService {
   private readonly inFlightPatchIds = signal<Set<string>>(new Set());
 
   constructor() {
-    this.invalidationBus?.reconnected$.subscribe(() => {
-      // Reconciliación silenciosa del contador tras reconexión WebSocket
-      this.getUnreadCount().subscribe();
-    });
+    this.invalidationBus?.sessionCleared$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => this.clearCache());
+
+    this.invalidationBus?.reconnected$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => {
+        // Reconciliación silenciosa del contador tras reconexión WebSocket
+        this.getUnreadCount().subscribe({ error: () => {} });
+      });
+
+    const liveSources$ = [
+      this.invalidationBus?.orderCreated$,
+      this.invalidationBus?.orderMutated$?.pipe(filter((e) => e.source === 'WEBSOCKET')),
+      this.invalidationBus?.inventoryChanged$?.pipe(filter((e) => e.source === 'WEBSOCKET')),
+    ].filter((obs): obs is NonNullable<typeof obs> => !!obs);
+
+    if (liveSources$.length > 0) {
+      merge(...liveSources$)
+        .pipe(auditTime(300), this.withDestroy())
+        .subscribe(() => {
+          if (this.tokenService.hasValidToken()) {
+            this.getUnreadCount().subscribe({ error: () => {} });
+          }
+        });
+    }
+  }
+
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
   }
 
   readonly notifications = signal<Notification[]>([]);

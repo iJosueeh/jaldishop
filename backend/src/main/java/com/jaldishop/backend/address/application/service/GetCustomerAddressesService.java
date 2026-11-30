@@ -47,6 +47,8 @@ public class GetCustomerAddressesService {
                 a.getReference(),
                 a.getLatitude(),
                 a.getLongitude(),
+                a.getLocationAccuracyMeters(),
+                a.getLocationSource(),
                 a.isDefault(),
                 a.getCreatedAt(),
                 a.getUpdatedAt()

@@ -106,24 +106,31 @@ describe('BillingService', () => {
   });
 
   it('debe recargar silenciosamente en segundo plano cuando una orden pasa a COMPLETED', () => {
-    service.summary.set(mockSummary);
-    expect(service.availableBalance()).toBe(150.0);
+    vi.useFakeTimers();
+    try {
+      service.summary.set(mockSummary);
+      expect(service.availableBalance()).toBe(150.0);
 
-    // Emitir evento COMPLETED en el bus
-    invalidationBus.dispatchOrderMutated({
-      storeId: mockStoreId,
-      orderId: 'order-123',
-      status: 'COMPLETED',
-      source: 'WEBSOCKET',
-    });
+      // Emitir evento COMPLETED en el bus
+      invalidationBus.dispatchOrderMutated({
+        storeId: mockStoreId,
+        orderId: 'order-123',
+        status: 'COMPLETED',
+        source: 'WEBSOCKET',
+      });
 
-    const updatedSummary = { ...mockSummary, availableBalance: 195.5 };
-    const req = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/billing/summary`);
-    expect(req.request.method).toBe('GET');
-    req.flush(updatedSummary);
+      vi.advanceTimersByTime(400);
 
-    // El balance se actualizó reactivamente sin forzar botones ni interacción del usuario
-    expect(service.availableBalance()).toBe(195.5);
+      const updatedSummary = { ...mockSummary, availableBalance: 195.5 };
+      const req = httpMock.expectOne(`${environment.apiUrl}/merchants/stores/${mockStoreId}/billing/summary`);
+      expect(req.request.method).toBe('GET');
+      req.flush(updatedSummary);
+
+      // El balance se actualizó reactivamente sin forzar botones ni interacción del usuario
+      expect(service.availableBalance()).toBe(195.5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('debe aplicar actualización optimista al solicitar liquidación y revertir si el servidor falla', () => {

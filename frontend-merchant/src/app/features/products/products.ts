@@ -1,8 +1,10 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { ProductService } from '../../core/services/product.service';
+import { InventoryService } from '../../core/services/inventory.service';
 import { StoreService } from '../../core/services/store.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Product, ProductViewMode } from '../../core/models/product.models';
@@ -36,15 +38,27 @@ import { Pagination } from '../../shared/components/pagination/pagination';
 })
 export class Products implements OnInit {
   readonly productService = inject(ProductService);
+  private readonly inventoryService = inject(InventoryService);
   readonly storeService = inject(StoreService);
   private readonly toast = inject(ToastService);
 
   readonly isCreateDrawerOpen = signal<boolean>(false);
   readonly isEditDrawerOpen = signal<boolean>(false);
   readonly isCategoryModalOpen = signal<boolean>(false);
-  readonly selectedProductForEdit = signal<Product | null>(null);
+  private readonly selectedProductSnapshot = signal<Product | null>(null);
+  private readonly selectedProductInitialLive = signal<Product | null>(null);
+  readonly selectedProductForEdit = computed<Product | null>(() => {
+    const snap = this.selectedProductSnapshot();
+    if (!snap) return null;
+    const live = this.productService.products().find((p) => p.id === snap.id);
+    if (live && live !== this.selectedProductInitialLive()) {
+      return live;
+    }
+    return snap;
+  });
   readonly editDrawerInitialTab = signal<'general' | 'variants'>('general');
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   ngOnInit(): void {
     this.initCatalog();
@@ -55,27 +69,41 @@ export class Products implements OnInit {
     if (currentStore) {
       this.loadCatalogData(currentStore.id, forceRefresh);
     } else {
-      this.storeService.getMyStore().subscribe({
-        next: (store) => {
-          if (store) {
-            this.loadCatalogData(store.id, forceRefresh);
-          }
-        },
-      });
+      this.storeService
+        .getMyStore()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (store) => {
+            if (store) {
+              this.loadCatalogData(store.id, forceRefresh);
+            }
+          },
+        });
     }
   }
 
   private loadCatalogData(storeId: string, forceRefresh = false): void {
-    this.productService.loadCategories(storeId, forceRefresh).subscribe({
-      error: (err) => console.error('Error al cargar categorías:', err),
-    });
+    this.productService
+      .loadCategories(storeId, forceRefresh)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (err) => console.error('Error al cargar categorías:', err),
+      });
 
-    this.productService.loadProducts(storeId, forceRefresh).subscribe({
-      error: (err) => {
-        console.error('Error al cargar productos:', err);
-        this.toast.error('No se pudieron cargar los productos del catálogo.');
-      },
-    });
+    this.productService
+      .loadProducts(storeId, forceRefresh)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (err) => {
+          console.error('Error al cargar productos:', err);
+          this.toast.error('No se pudieron cargar los productos del catálogo.');
+        },
+      });
+
+    this.inventoryService
+      .getStoreInventory(forceRefresh)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   onCategoryChange(categoryId: string | null): void {
@@ -103,40 +131,54 @@ export class Products implements OnInit {
   }
 
   onToggleStatus(product: Product): void {
+    if (this.productService.mutatingProductIds?.()?.has(product.id)) return;
     const store = this.storeService.currentStore();
     const storeId = store?.id || product.storeId;
     if (!storeId) return;
 
-    this.productService.toggleProductStatus(storeId, product).subscribe({
-      next: (updated) => {
-        const statusText = updated.status === 'ACTIVE' ? 'activado' : 'pausado';
-        this.toast.success(`Producto "${product.name}" ${statusText}`);
-      },
-      error: () => {
-        this.toast.error('No se pudo actualizar el estado del producto.');
-      },
-    });
+    this.productService
+      .toggleProductStatus(storeId, product)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          const statusText = updated.status === 'ACTIVE' ? 'activado' : 'pausado';
+          this.toast.success(`Producto "${product.name}" ${statusText}`);
+        },
+        error: () => {
+          this.toast.error('No se pudo actualizar el estado del producto.');
+        },
+      });
   }
 
   onEditProduct(product: Product): void {
     this.editDrawerInitialTab.set('general');
-    this.selectedProductForEdit.set(product);
+    this.selectedProductInitialLive.set(
+      this.productService.products().find((p) => p.id === product.id) ?? null,
+    );
+    this.selectedProductSnapshot.set(product);
     this.isEditDrawerOpen.set(true);
   }
 
   onCloseEditDrawer(): void {
     this.isEditDrawerOpen.set(false);
-    this.selectedProductForEdit.set(null);
+    this.selectedProductSnapshot.set(null);
+    this.selectedProductInitialLive.set(null);
   }
 
   onProductUpdated(updatedProduct: Product): void {
-    this.selectedProductForEdit.set(updatedProduct);
+    this.selectedProductInitialLive.set(
+      this.productService.products().find((p) => p.id === updatedProduct.id) ?? null,
+    );
+    this.selectedProductSnapshot.set(updatedProduct);
   }
 
   onAdjustQuota(product: Product): void {
     if (!product) return;
     this.editDrawerInitialTab.set('variants');
-    this.selectedProductForEdit.set(product);
+    this.selectedProductInitialLive.set(
+      this.productService.products().find((p) => p.id === product.id) ?? null,
+    );
+    this.selectedProductSnapshot.set(product);
     this.isEditDrawerOpen.set(true);
   }
 

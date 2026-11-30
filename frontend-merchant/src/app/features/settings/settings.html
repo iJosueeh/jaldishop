@@ -58,6 +58,24 @@
 
   <!-- Tabs Content con transición fluida -->
   <main class="w-full">
+    @if (settingsService.initialLoading?.() ?? false) {
+      <div
+        class="skeleton-container space-y-4"
+        role="status"
+        aria-busy="true"
+        aria-label="Cargando configuración..."
+      >
+        <span class="sr-only">Cargando configuración...</span>
+        @for (i of [1, 2]; track i) {
+          <div class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 space-y-4" aria-hidden="true">
+            <app-skeleton-block widthClass="w-48" heightClass="h-5" />
+            <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-12" roundedClass="rounded-xl" />
+            <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-12" roundedClass="rounded-xl" />
+          </div>
+        }
+      </div>
+    } @else {
+    <div class="data-enter">
     @switch (currentTab()) {
       @case ('payments') {
         <app-settings-payments-delivery-tab />
@@ -68,6 +86,8 @@
       @case ('alerts') {
         <app-settings-alerts-tab />
       }
+    }
+    </div>
     }
   </main>
 </div>

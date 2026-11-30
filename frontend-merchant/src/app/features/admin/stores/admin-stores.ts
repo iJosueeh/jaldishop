@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdminService } from '../../../core/services/admin.service';
 import { AdminStoreSummary } from '../../../core/models/admin.models';
 import { AdminStoresHeader } from './components/admin-stores-header/admin-stores-header';
@@ -23,15 +24,30 @@ import { Pagination } from '../../../shared/components/pagination/pagination';
 })
 export class AdminStores implements OnInit {
   readonly adminService = inject(AdminService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly selectedStore = signal<AdminStoreSummary | null>(null);
   readonly isModalOpen = signal<boolean>(false);
 
-  readonly drawerStore = signal<AdminStoreSummary | null>(null);
+  private readonly drawerStoreSnapshot = signal<AdminStoreSummary | null>(null);
+  readonly drawerStore = computed<AdminStoreSummary | null>(() => {
+    const snap = this.drawerStoreSnapshot();
+    if (!snap) return null;
+    return this.adminService.stores().find((s) => s.id === snap.id) ?? snap;
+  });
   readonly isDrawerOpen = signal<boolean>(false);
 
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(10);
+
+  constructor() {
+    effect(() => {
+      const maxPage = Math.max(1, Math.ceil(this.adminService.filteredStores().length / this.pageSize()));
+      if (this.currentPage() > maxPage) {
+        this.currentPage.set(maxPage);
+      }
+    });
+  }
 
   readonly paginatedStores = computed(() => {
     const list = this.adminService.filteredStores();
@@ -41,12 +57,12 @@ export class AdminStores implements OnInit {
 
   ngOnInit(): void {
     if (this.adminService.stores().length === 0) {
-      this.adminService.loadStores().subscribe();
+      this.adminService.loadStores().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
   }
 
   onRefresh(): void {
-    this.adminService.loadStores(true).subscribe();
+    this.adminService.loadStores(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
   }
 
   onPageChange(page: number): void {
@@ -79,13 +95,13 @@ export class AdminStores implements OnInit {
   }
 
   onSelectStore(store: AdminStoreSummary): void {
-    this.drawerStore.set(store);
+    this.drawerStoreSnapshot.set(store);
     this.isDrawerOpen.set(true);
   }
 
   onCloseDrawer(): void {
     this.isDrawerOpen.set(false);
-    this.drawerStore.set(null);
+    this.drawerStoreSnapshot.set(null);
   }
 
   onDrawerStatusChange(store: AdminStoreSummary): void {
@@ -94,14 +110,15 @@ export class AdminStores implements OnInit {
   }
 
   onConfirmStatusChange(store: AdminStoreSummary): void {
-    if (store.status === 'ACTIVE') {
-      this.adminService.suspendStore(store.id).subscribe({
-        next: () => this.onCloseModal(),
-      });
-    } else {
-      this.adminService.activateStore(store.id).subscribe({
-        next: () => this.onCloseModal(),
-      });
-    }
+    if (this.adminService.mutatingStoreIds?.()?.has(store.id)) return;
+    const req$ =
+      store.status === 'ACTIVE'
+        ? this.adminService.suspendStore(store.id)
+        : this.adminService.activateStore(store.id);
+
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.onCloseModal(),
+      error: () => this.onCloseModal(),
+    });
   }
 }

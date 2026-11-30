@@ -73,10 +73,13 @@ class CustomerAddressPostgresIntegrationTest {
             }
         }
         assertThat(ready).withFailMessage(Files.readString(serverLog)).isTrue();
-        // V15 only requires the user's primary key. No unrelated modules are booted.
+        // V15 only requires the user's primary key; V50 also alters stores. No unrelated modules are booted.
         jdbc.execute("CREATE TABLE users (id UUID PRIMARY KEY)");
-        new ResourceDatabasePopulator(new ClassPathResource(
-                "db/migration/V15__create_customer_addresses_table.sql")).execute(ds);
+        jdbc.execute("CREATE TABLE stores (id UUID PRIMARY KEY)");
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/migration/V15__create_customer_addresses_table.sql"),
+                new ClassPathResource("db/migration/V50__add_location_metadata_to_addresses_and_stores.sql")
+        ).execute(ds);
         context = new AnnotationConfigApplicationContext();
         context.registerBean(DataSource.class, () -> ds);
         context.register(Persistence.class, CustomerAddressPersistenceMapper.class,

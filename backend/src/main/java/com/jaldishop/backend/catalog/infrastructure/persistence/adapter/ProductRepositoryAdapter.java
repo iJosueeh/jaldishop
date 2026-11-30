@@ -129,6 +129,29 @@ public class ProductRepositoryAdapter implements ProductRepository {
     }
 
     @Override
+    public void replaceProductImages(UUID productId, List<String> orderedImageUrls) {
+        if (productId == null) {
+            return;
+        }
+        repository.deleteProductImagesByProductId(productId);
+        if (orderedImageUrls == null || orderedImageUrls.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < orderedImageUrls.size(); i++) {
+            String url = orderedImageUrls.get(i);
+            if (url != null && !url.isBlank()) {
+                repository.insertProductImage(
+                        UUID.randomUUID(),
+                        productId,
+                        url.trim(),
+                        i,
+                        i == 0
+                );
+            }
+        }
+    }
+
+    @Override
     public void deleteProductAndSafeOrphans(UUID productId, UUID storeId) {
         repository.deleteProductAndSafeOrphans(productId, storeId);
     }

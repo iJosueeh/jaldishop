@@ -71,6 +71,14 @@ export interface RequestPayoutResponse {
   message: string;
 }
 
+export interface BillingPageResponse<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export interface FiscalReceiptResponse {
   id: string;
   orderId: string;

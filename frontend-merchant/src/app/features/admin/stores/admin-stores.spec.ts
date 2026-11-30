@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { AdminStores } from './admin-stores';
 import { AdminService } from '../../../core/services/admin.service';
 import { AdminStoreSummary } from '../../../core/models/admin.models';
@@ -34,7 +35,8 @@ describe('AdminStores', () => {
       stores: vi.fn().mockReturnValue(mockStores),
       filteredStores: vi.fn().mockReturnValue(mockStores),
       metrics: vi.fn().mockReturnValue({ totalStores: 1 }),
-      isLoadingStores: vi.fn().mockReturnValue(false),
+      isLoadingStores: signal(false),
+      initialLoadingStores: signal(false),
       storeSearchQuery: vi.fn().mockReturnValue(''),
       storeStatusFilter: vi.fn().mockReturnValue('ALL'),
       storeModalityFilter: vi.fn().mockReturnValue('ALL'),
@@ -86,6 +88,18 @@ describe('AdminStores', () => {
     expect(component.isDrawerOpen()).toBe(false);
     expect(component.isModalOpen()).toBe(true);
     expect(component.selectedStore()).toEqual(mockStores[0]);
+  });
+
+  it('debe renderizar skeleton con aria-busy solo en initialLoadingStores y mantener tabla en revalidación', () => {
+    adminServiceMock.initialLoadingStores.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).toBeTruthy();
+
+    adminServiceMock.initialLoadingStores.set(false);
+    adminServiceMock.isLoadingStores.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Dulce Capri');
   });
 
   it('debe actualizar el filtro de modalidad y paginación', () => {

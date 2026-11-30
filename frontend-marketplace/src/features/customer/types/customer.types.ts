@@ -194,6 +194,13 @@ export interface UpdateReviewPayload {
   comment?: string | null;
 }
 
+export type LocationSource =
+  | 'GPS'
+  | 'MAP_PIN'
+  | 'GEOCODING_SEARCH'
+  | 'MANUAL'
+  | 'LEGACY';
+
 export interface CustomerAddress {
   id: string;
   alias: string;
@@ -208,6 +215,8 @@ export interface CustomerAddress {
   reference?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  locationAccuracyMeters?: number | null;
+  locationSource?: LocationSource | null;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -232,6 +241,8 @@ export interface CreateCustomerAddressPayload {
   reference?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  locationAccuracyMeters?: number | null;
+  locationSource?: LocationSource | null;
   isDefault?: boolean;
 }
 
@@ -248,6 +259,8 @@ export interface UpdateCustomerAddressPayload {
   reference?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  locationAccuracyMeters?: number | null;
+  locationSource?: LocationSource | null;
   isDefault?: boolean;
 }
 

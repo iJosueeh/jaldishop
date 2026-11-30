@@ -83,6 +83,8 @@ public class CreateCustomerAddressService {
                 request.reference(),
                 request.latitude(),
                 request.longitude(),
+                request.locationAccuracyMeters(),
+                request.locationSource(),
                 makeDefault
         );
 
@@ -101,6 +103,8 @@ public class CreateCustomerAddressService {
                 saved.getReference(),
                 saved.getLatitude(),
                 saved.getLongitude(),
+                saved.getLocationAccuracyMeters(),
+                saved.getLocationSource(),
                 saved.isDefault(),
                 saved.getCreatedAt(),
                 saved.getUpdatedAt()

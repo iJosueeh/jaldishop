@@ -1,4 +1,5 @@
 import { computed, DestroyRef, inject, Injectable, OnDestroy, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import {
   ChangeOrderStatusRequest,
@@ -11,6 +12,7 @@ import {
   OrderStatus,
 } from '../models/order.models';
 import { DashboardPriorityOrder } from '../models/dashboard.models';
+import { FiscalReceiptResponse } from '../models/billing.models';
 import {
   mapDetailToDashboardPriorityOrder,
   mapDetailToMerchantOrder,
@@ -25,6 +27,8 @@ import { getMsUntilNextMidnightLima, getOperatingDateLima } from '../utils/date.
 import {
   catchError,
   finalize,
+  identity,
+  MonoTypeOperatorFunction,
   Observable,
   of,
   shareReplay,
@@ -58,6 +62,12 @@ export class OrderService implements OnDestroy {
   private pendingCoalescedStoreId: string | null = null;
   private lastRealtimeReloadTimestamp = 0;
   private static readonly COALESCE_WINDOW_MS = 600;
+  private static readonly MAX_ORDERS_CACHE = 30;
+  private static readonly MAX_DETAIL_CACHE = 50;
+  private static readonly STOMP_ECHO_TTL_MS = 5000;
+
+  private readonly recentLocalMutations = new Map<string, { status: OrderStatus; ts: number }>();
+  private readonly recentLocalCreatedOrderIds = new Map<string, number>();
 
   private readonly baseUrl = `${environment.apiUrl}/merchants/stores`;
 
@@ -67,10 +77,19 @@ export class OrderService implements OnDestroy {
     this.destroyRef?.onDestroy(() => this.ngOnDestroy());
   }
 
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
+
   // Listado y Paginación
   readonly orders = signal<MerchantOrder[]>([]);
+  readonly dashboardOrders = signal<MerchantOrder[]>([]);
   readonly isLoading = signal<boolean>(false);
+  readonly isRefreshing = signal<boolean>(false);
   readonly isLoaded = signal<boolean>(false);
+  readonly initialLoading = computed(
+    () => this.isLoading() && !this.isLoaded() && this.orders().length === 0,
+  );
   readonly error = signal<string | null>(null);
 
   readonly totalElements = signal<number>(0);
@@ -89,6 +108,7 @@ export class OrderService implements OnDestroy {
   readonly selectedOrder = signal<MerchantOrder | null>(null);
   readonly selectedOrderDetail = signal<DashboardPriorityOrder | null>(null);
   readonly isDetailLoading = signal<boolean>(false);
+  readonly isDetailRefreshing = signal<boolean>(false);
   readonly detailError = signal<string | null>(null);
   readonly isDrawerOpen = signal<boolean>(false);
   readonly isCreateModalOpen = signal<boolean>(false);
@@ -98,7 +118,14 @@ export class OrderService implements OnDestroy {
     string,
     { response: MerchantOrderPageResponse; orders: MerchantOrder[] }
   >();
+  private readonly detailCache = new Map<
+    string,
+    { detail: DashboardPriorityOrder; outdated: boolean }
+  >();
+  private readonly receiptCache = new Map<string, FiscalReceiptResponse>();
   private cachedStoreId: string | null = null;
+  private cachedDetailStoreId: string | null = null;
+  private cachedReceiptStoreId: string | null = null;
   private cachedCountsStoreId: string | null = null;
   private cachedTodayCountsKey: string | null = null;
 
@@ -107,6 +134,7 @@ export class OrderService implements OnDestroy {
   private isListHttpInFlight = false;
   private activeCountsRequestId = 0;
   private activeTodayCountsRequestId = 0;
+  private activeDetailRequestId = 0;
   private activeDetailOrderId: string | null = null;
   readonly updatingOrderIds = signal<Set<string>>(new Set<string>());
   readonly pendingVerificationOrderIds = signal<Set<string>>(new Set<string>());
@@ -304,64 +332,107 @@ export class OrderService implements OnDestroy {
   }
 
   private initRealtimeSubscriptions(): void {
-    this.stompService.orderConfirmed$.subscribe((event) => {
-      const currentStoreId = this.storeService.currentStore()?.id;
-      if (!currentStoreId || event.storeId !== currentStoreId) {
-        return; // Ignorar eventos de tiendas inactivas o ajenas
-      }
-      this.toastService.info(`Nuevo pedido recibido: ${event.orderNumber}`);
-      this.settingsService.playNotificationSound();
-      this.triggerCoalescedReload(currentStoreId);
-    });
+    this.invalidationBus?.sessionCleared$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => this.clearOrders());
 
-    this.stompService.orderStatusChanged$.subscribe((event) => {
-      const currentStoreId = this.storeService.currentStore()?.id;
-      if (!currentStoreId || event.storeId !== currentStoreId) {
-        return;
-      }
-
-      const statusLabels: Record<OrderStatus, string> = {
-        CONFIRMED: 'Confirmado',
-        IN_PREPARATION: 'En Preparación',
-        READY: 'Listo para Entrega',
-        OUT_FOR_DELIVERY: 'En Camino',
-        COMPLETED: 'Entregado',
-        CANCELLED: 'Cancelado',
-      };
-      const label = statusLabels[event.newStatus] || event.newStatus;
-      this.toastService.info(`Pedido ${event.orderNumber} cambió a ${label}`);
-
-      this.orders.update((orders) =>
-        orders.map((o) =>
-          o.id === event.orderId
-            ? { ...o, status: event.newStatus }
-            : o
-        )
-      );
-
-      const selected = this.selectedOrder();
-      if (selected && selected.id === event.orderId) {
-        this.selectedOrder.set({
-          ...selected,
-          status: event.newStatus,
-        });
-      }
-
-      this.orderMutatedSubject.next({
-        storeId: currentStoreId,
-        orderId: event.orderId,
-        status: event.newStatus,
+    this.invalidationBus?.cacheInvalidated$
+      ?.pipe(this.withDestroy())
+      .subscribe((event) => {
+        if (event.module === 'ORDERS' || event.module === 'ALL') {
+          const currentStoreId = this.storeService.currentStore()?.id;
+          if (currentStoreId && (!event.storeId || event.storeId === currentStoreId)) {
+            this.markAllDetailsOutdated();
+            this.triggerCoalescedReload(currentStoreId);
+            this.refreshOpenDrawerIfNeeded(currentStoreId);
+          }
+        }
       });
 
-      this.triggerCoalescedReload(currentStoreId);
-    });
-
-    this.stompService.reconnected$.subscribe(() => {
-      const currentStoreId = this.storeService.currentStore()?.id;
-      if (currentStoreId) {
+    this.stompService.orderConfirmed$
+      .pipe(this.withDestroy())
+      .subscribe((event) => {
+        const currentStoreId = this.storeService.currentStore()?.id;
+        if (!currentStoreId || event.storeId !== currentStoreId) {
+          return; // Ignorar eventos de tiendas inactivas o ajenas
+        }
+        const createdTs = event.orderId ? this.recentLocalCreatedOrderIds.get(event.orderId) : undefined;
+        if (createdTs && Date.now() - createdTs < OrderService.STOMP_ECHO_TTL_MS) {
+          this.recentLocalCreatedOrderIds.delete(event.orderId!);
+          return; // Suprimir eco STOMP de comanda creada localmente
+        }
+        this.toastService.info(`Nuevo pedido recibido: ${event.orderNumber}`);
+        this.settingsService.playNotificationSound();
         this.triggerCoalescedReload(currentStoreId);
-      }
-    });
+      });
+
+    this.stompService.orderStatusChanged$
+      .pipe(this.withDestroy())
+      .subscribe((event) => {
+        const currentStoreId = this.storeService.currentStore()?.id;
+        if (!currentStoreId || event.storeId !== currentStoreId) {
+          return;
+        }
+
+        const recentMutation = this.recentLocalMutations.get(event.orderId);
+        if (
+          recentMutation &&
+          recentMutation.status === event.newStatus &&
+          Date.now() - recentMutation.ts < OrderService.STOMP_ECHO_TTL_MS
+        ) {
+          this.recentLocalMutations.delete(event.orderId);
+          return; // Suprimir eco STOMP de mutación local ya aplicada
+        }
+
+        const statusLabels: Record<OrderStatus, string> = {
+          CONFIRMED: 'Confirmado',
+          IN_PREPARATION: 'En Preparación',
+          READY: 'Listo para Entrega',
+          OUT_FOR_DELIVERY: 'En Camino',
+          COMPLETED: 'Entregado',
+          CANCELLED: 'Cancelado',
+        };
+        const label = statusLabels[event.newStatus] || event.newStatus;
+        this.toastService.info(`Pedido ${event.orderNumber} cambió a ${label}`);
+
+        this.orders.update((orders) =>
+          orders.map((o) =>
+            o.id === event.orderId
+              ? { ...o, status: event.newStatus }
+              : o,
+          ),
+        );
+
+        const selected = this.selectedOrder();
+        if (selected && selected.id === event.orderId) {
+          this.selectedOrder.set({
+            ...selected,
+            status: event.newStatus,
+          });
+        }
+
+        this.orderMutatedSubject.next({
+          storeId: currentStoreId,
+          orderId: event.orderId,
+          status: event.newStatus,
+        });
+
+        this.markDetailOutdated(event.orderId);
+        this.refreshOpenDrawerIfNeeded(currentStoreId, event.orderId);
+
+        this.triggerCoalescedReload(currentStoreId);
+      });
+
+    this.stompService.reconnected$
+      .pipe(this.withDestroy())
+      .subscribe(() => {
+        const currentStoreId = this.storeService.currentStore()?.id;
+        if (currentStoreId) {
+          this.markAllDetailsOutdated();
+          this.triggerCoalescedReload(currentStoreId);
+          this.refreshOpenDrawerIfNeeded(currentStoreId);
+        }
+      });
   }
 
   loadOrders(
@@ -438,7 +509,11 @@ export class OrderService implements OnDestroy {
   ): Observable<MerchantOrderPageResponse | null> {
     const requestId = ++this.activeListRequestId;
     this.isListHttpInFlight = true;
-    this.isLoading.set(true);
+    if (this.isLoaded() && this.orders().length > 0) {
+      this.isRefreshing.set(true);
+    } else {
+      this.isLoading.set(true);
+    }
     this.error.set(null);
 
     let params = new HttpParams().set('page', page.toString()).set('size', size.toString());
@@ -479,19 +554,49 @@ export class OrderService implements OnDestroy {
           }
           return order;
         });
+
+        // Si la página actual quedó vacía pero existen resultados en páginas anteriores, retroceder y recargar en silencio
+        if (merged.length === 0 && response.totalElements > 0 && page > 0) {
+          const targetPage = Math.min(page - 1, Math.max(0, (response.totalPages || 1) - 1));
+          this.currentPage.set(targetPage);
+          this.loadOrders(targetPage, size, status, storeId, effectiveSearch, true).subscribe({
+            error: () => {},
+          });
+          return;
+        }
+
         this.orders.set(merged);
+        if (page === 0 && status === 'ALL' && effectiveSearch.length === 0) {
+          this.dashboardOrders.set(merged);
+        }
         this.totalElements.set(response.totalElements);
         this.totalPages.set(response.totalPages);
         this.currentPage.set(response.page);
         this.pageSize.set(response.size);
         this.isLoading.set(false);
+        this.isRefreshing.set(false);
         this.isLoaded.set(true);
         this.error.set(null);
 
-        // Guardar en caché reactiva
+        // Guardar en caché reactiva acotada
         const key = cacheKey ?? `${storeId}:${status}:${page}:${size}:${effectiveSearch}`;
         this.cachedStoreId = storeId;
+        if (!this.ordersCache.has(key) && this.ordersCache.size >= OrderService.MAX_ORDERS_CACHE) {
+          const oldest = this.ordersCache.keys().next().value;
+          if (oldest) {
+            this.ordersCache.delete(oldest);
+          }
+        }
         this.ordersCache.set(key, { response, orders: merged });
+
+        if (this.cachedDetailStoreId === storeId && this.detailCache.size > 0) {
+          for (const order of merged) {
+            const cachedDetail = this.detailCache.get(order.id);
+            if (cachedDetail && cachedDetail.detail.status !== order.status) {
+              cachedDetail.outdated = true;
+            }
+          }
+        }
       }),
       catchError((err) => {
         const currentActiveStoreId = this.storeService.currentStore()?.id;
@@ -501,6 +606,7 @@ export class OrderService implements OnDestroy {
         ) {
           this.isListHttpInFlight = false;
           this.isLoading.set(false);
+          this.isRefreshing.set(false);
           this.isLoaded.set(true);
           this.handleHttpError(err);
         }
@@ -509,33 +615,108 @@ export class OrderService implements OnDestroy {
     );
   }
 
-  getOrderDetail(storeId: string, orderId: string): Observable<MerchantOrderDetailResponse | null> {
-    this.activeDetailOrderId = orderId;
-    this.isDetailLoading.set(true);
-    this.detailError.set(null);
+  getOrderReceipt(orderId: string): Observable<FiscalReceiptResponse | null> {
+    const storeId = this.storeService.currentStore()?.id ?? null;
+    if (storeId && this.cachedReceiptStoreId !== null && this.cachedReceiptStoreId !== storeId) {
+      this.receiptCache.clear();
+      this.cachedReceiptStoreId = storeId;
+    }
+
+    const cached = this.receiptCache.get(orderId);
+    if (cached) {
+      return of(cached);
+    }
+
+    const url = `${environment.apiUrl}/orders/${encodeURIComponent(orderId)}/receipt`;
+    return this.http.get<FiscalReceiptResponse>(url).pipe(
+      tap((receipt) => {
+        const currentStoreId = this.storeService.currentStore()?.id ?? null;
+        if (storeId && currentStoreId !== storeId) {
+          return;
+        }
+        if (receipt) {
+          if (currentStoreId) {
+            this.cachedReceiptStoreId = currentStoreId;
+          }
+          if (this.receiptCache.has(orderId)) {
+            this.receiptCache.delete(orderId);
+          } else if (this.receiptCache.size >= OrderService.MAX_DETAIL_CACHE) {
+            const oldest = this.receiptCache.keys().next().value;
+            if (oldest) {
+              this.receiptCache.delete(oldest);
+            }
+          }
+          this.receiptCache.set(orderId, receipt);
+        }
+      }),
+      catchError(() => of(null)),
+    );
+  }
+
+  getOrderDetail(
+    storeId: string,
+    orderId: string,
+    silent = false,
+    bindToDrawer = true,
+  ): Observable<MerchantOrderDetailResponse | null> {
+    const requestId = bindToDrawer ? ++this.activeDetailRequestId : 0;
+    if (bindToDrawer) {
+      this.activeDetailOrderId = orderId;
+      if (silent) {
+        this.isDetailRefreshing.set(true);
+      } else {
+        this.isDetailLoading.set(true);
+        this.detailError.set(null);
+      }
+    }
 
     const url = `${this.baseUrl}/${storeId}/orders/${orderId}`;
 
     return this.http.get<MerchantOrderDetailResponse>(url).pipe(
       tap((detail) => {
-        if (this.activeDetailOrderId !== orderId) {
+        const currentActiveStoreId = this.storeService.currentStore()?.id;
+        if (!currentActiveStoreId || currentActiveStoreId !== storeId) {
+          return;
+        }
+        if (
+          bindToDrawer &&
+          (requestId !== this.activeDetailRequestId || this.activeDetailOrderId !== orderId)
+        ) {
           return; // Descartar respuesta obsoleta
         }
         const mapped = mapDetailToDashboardPriorityOrder(detail);
-        this.selectedOrderDetail.set(mapped);
-        this.isDetailLoading.set(false);
+        this.setDetailCache(storeId, orderId, mapped, false);
+        if (bindToDrawer) {
+          this.selectedOrderDetail.set(mapped);
+          this.detailError.set(null);
+          if (silent) {
+            this.isDetailRefreshing.set(false);
+          } else {
+            this.isDetailLoading.set(false);
+          }
+        }
       }),
       catchError((err) => {
-        if (this.activeDetailOrderId === orderId) {
-          this.isDetailLoading.set(false);
-          const errorMsg =
-            err?.status === 404
-              ? 'Pedido no encontrado en esta tienda'
-              : err?.status === 403
-                ? 'No tienes permiso para ver este pedido'
-                : 'Error al obtener el detalle del pedido';
-          this.detailError.set(errorMsg);
-          this.toastService.error(errorMsg);
+        const currentActiveStoreId = this.storeService.currentStore()?.id;
+        if (
+          bindToDrawer &&
+          requestId === this.activeDetailRequestId &&
+          this.activeDetailOrderId === orderId &&
+          currentActiveStoreId === storeId
+        ) {
+          if (silent) {
+            this.isDetailRefreshing.set(false);
+          } else {
+            this.isDetailLoading.set(false);
+            const errorMsg =
+              err?.status === 404
+                ? 'Pedido no encontrado en esta tienda'
+                : err?.status === 403
+                  ? 'No tienes permiso para ver este pedido'
+                  : 'Error al obtener el detalle del pedido';
+            this.detailError.set(errorMsg);
+            this.toastService.error(errorMsg);
+          }
         }
         return of(null);
       }),
@@ -563,6 +744,8 @@ export class OrderService implements OnDestroy {
     const prevStatus = existingOrder?.status;
     const prevSelected = this.selectedOrder();
     const prevSelectedDetail = this.selectedOrderDetail();
+    const prevCachedDetail =
+      this.cachedDetailStoreId === targetStoreId ? this.detailCache.get(orderId) : undefined;
 
     this.updatingOrderIds.update((set) => new Set(set).add(orderId));
 
@@ -577,6 +760,12 @@ export class OrderService implements OnDestroy {
     }
     if (prevSelectedDetail && prevSelectedDetail.id === orderId) {
       this.selectedOrderDetail.set({ ...prevSelectedDetail, status: newStatus });
+    }
+    if (prevCachedDetail) {
+      this.detailCache.set(orderId, {
+        detail: { ...prevCachedDetail.detail, status: newStatus },
+        outdated: true,
+      });
     }
 
     // 3. Notificación inmediata al bus reactivo para que módulos (Capacidad, etc.) respondan al instante
@@ -621,6 +810,9 @@ export class OrderService implements OnDestroy {
         if (prevSelectedDetail && prevSelectedDetail.id === orderId) {
           this.selectedOrderDetail.set(prevSelectedDetail);
         }
+        if (prevCachedDetail && this.cachedDetailStoreId === targetStoreId) {
+          this.detailCache.set(orderId, prevCachedDetail);
+        }
         if (prevStatus) {
           this.invalidationBus?.dispatchOrderMutated({
             storeId: targetStoreId,
@@ -643,23 +835,33 @@ export class OrderService implements OnDestroy {
       return;
     }
 
+    this.recentLocalMutations.set(detail.id, { status: detail.status, ts: Date.now() });
+
     const hadInFlightListHttp = this.isListHttpInFlight;
     this.isListHttpInFlight = false;
 
     // Invalidar cualquier petición de listado en vuelo anterior para que no sobreescriba esta actualización confirmada
     this.activeListRequestId++;
+    if (this.activeDetailOrderId === detail.id) {
+      this.activeDetailRequestId++;
+    }
     const updatedMerchantOrder = mapDetailToMerchantOrder(detail);
+    const mappedDetail = mapDetailToDashboardPriorityOrder(detail);
+    this.setDetailCache(storeId, detail.id, mappedDetail, false);
 
     // 1. Sincronizar el Drawer si corresponde a este pedido
     if (this.selectedOrder()?.id === detail.id) {
       this.selectedOrder.set(updatedMerchantOrder);
     }
     if (this.selectedOrderDetail()?.id === detail.id) {
-      this.selectedOrderDetail.set(mapDetailToDashboardPriorityOrder(detail));
+      this.selectedOrderDetail.set(mappedDetail);
     }
 
     // 2. Actualizar en memoria el pedido para reflejar de inmediato su nuevo estado
     this.orders.update((list) =>
+      list.map((o) => (o.id === detail.id ? updatedMerchantOrder : o)),
+    );
+    this.dashboardOrders.update((list) =>
       list.map((o) => (o.id === detail.id ? updatedMerchantOrder : o)),
     );
 
@@ -671,12 +873,21 @@ export class OrderService implements OnDestroy {
 
     this.invalidateCache();
 
+    // Retroceder de página solo cuando no quedan ítems en la pestaña y no hay páginas posteriores con ítems
+    let targetPage = this.currentPage();
+    if (isOutdatedTab && targetPage > 0) {
+      const remainingInTab = this.orders().filter((o) => o.status === tab).length;
+      if (remainingInTab === 0 && this.totalElements() <= targetPage * this.pageSize() + 1) {
+        targetPage = targetPage - 1;
+        this.currentPage.set(targetPage);
+      }
+    }
+
     // Solo recargar si no hay un debounce de búsqueda activo en curso
-    // (si hay debounce activo, el temporizador disparará la consulta con el término nuevo al expirar)
     if (this.searchDebounceTimer === null) {
       if (requiresRemoteReload) {
         this.loadOrders(
-          this.currentPage(),
+          targetPage,
           this.pageSize(),
           tab,
           storeId,
@@ -739,7 +950,7 @@ export class OrderService implements OnDestroy {
   }
 
   private reconcileOrderStatus(storeId: string, orderId: string): void {
-    this.getOrderDetail(storeId, orderId).subscribe({
+    this.getOrderDetail(storeId, orderId, false, false).subscribe({
       next: (detail) => {
         if (detail) {
           this.clearPendingVerification(orderId);
@@ -771,7 +982,7 @@ export class OrderService implements OnDestroy {
       return of(null);
     }
 
-    return this.getOrderDetail(targetStoreId, orderId).pipe(
+    return this.getOrderDetail(targetStoreId, orderId, false, false).pipe(
       tap((detail) => {
         if (detail) {
           this.clearPendingVerification(orderId);
@@ -862,9 +1073,13 @@ export class OrderService implements OnDestroy {
       return;
     }
 
-    // Invalida inmediatamente solicitudes de listado en vuelo previas
+    // Invalida inmediatamente solicitudes de listado en vuelo previas sin blanquear tabla existente
     this.activeListRequestId++;
-    this.isLoading.set(true);
+    if (this.isLoaded() && this.orders().length > 0) {
+      this.isRefreshing.set(true);
+    } else {
+      this.isLoading.set(true);
+    }
 
     if (this.searchDebounceTimer) {
       clearTimeout(this.searchDebounceTimer);
@@ -937,9 +1152,19 @@ export class OrderService implements OnDestroy {
   ): Observable<MerchantOrderDetailResponse> {
     return this.http.post<MerchantOrderDetailResponse>(`${this.baseUrl}/${storeId}/orders`, request).pipe(
       tap((newOrder) => {
+        this.recentLocalCreatedOrderIds.set(newOrder.id, Date.now());
         this.toastService.success(`Comanda ${newOrder.orderNumber} creada con éxito`);
         this.closeCreateModal();
         this.invalidateCache();
+
+        const mapped = mapDetailToMerchantOrder(newOrder);
+        this.dashboardOrders.update((list) => [mapped, ...list.filter((o) => o.id !== mapped.id)]);
+        const matchesTab = this.activeTab() === 'ALL' || this.activeTab() === newOrder.status;
+        if (this.currentPage() === 0 && matchesTab && !this.appliedSearchQuery().trim()) {
+          this.orders.update((list) => [mapped, ...list.filter((o) => o.id !== mapped.id)]);
+          this.totalElements.update((count) => count + 1);
+        }
+
         this.invalidationBus?.dispatchOrderCreated({
           storeId,
           orderId: newOrder.id,
@@ -947,7 +1172,14 @@ export class OrderService implements OnDestroy {
           origin: newOrder.origin,
           source: 'LOCAL_MERCHANT',
         });
-        this.loadOrders(0, this.pageSize(), this.activeTab(), storeId, undefined, true).subscribe({ error: () => {} });
+        this.loadOrders(
+          0,
+          this.pageSize(),
+          this.activeTab(),
+          storeId,
+          this.appliedSearchQuery(),
+          true,
+        ).subscribe({ error: () => {} });
         this.loadOrderCounts(storeId, true).subscribe({ error: () => {} });
         this.loadTodayOrderCounts(storeId, true).subscribe({ error: () => {} });
       }),
@@ -965,12 +1197,35 @@ export class OrderService implements OnDestroy {
   }
 
   openDrawer(order: MerchantOrder): void {
+    this.isDetailLoading.set(false);
+    this.isDetailRefreshing.set(false);
     this.selectedOrder.set(order);
-    this.selectedOrderDetail.set(null);
     this.detailError.set(null);
     this.isDrawerOpen.set(true);
 
     const storeId = this.storeService.currentStore()?.id;
+    if (storeId && this.cachedDetailStoreId && this.cachedDetailStoreId !== storeId) {
+      this.detailCache.clear();
+      this.cachedDetailStoreId = storeId;
+    }
+
+    const cached = storeId ? this.detailCache.get(order.id) : undefined;
+    if (cached && storeId) {
+      this.activeDetailOrderId = order.id;
+      this.activeDetailRequestId++;
+      const statusChanged = cached.detail.status !== order.status;
+      this.selectedOrderDetail.set(
+        statusChanged ? { ...cached.detail, status: order.status } : cached.detail,
+      );
+      if ((cached.outdated || statusChanged) && !this.isUpdating(order.id)) {
+        this.getOrderDetail(storeId, order.id, true).subscribe({
+          error: () => {},
+        });
+      }
+      return;
+    }
+
+    this.selectedOrderDetail.set(null);
     if (storeId) {
       this.getOrderDetail(storeId, order.id).subscribe({
         error: () => {},
@@ -979,9 +1234,12 @@ export class OrderService implements OnDestroy {
   }
 
   closeDrawer(): void {
+    this.activeDetailRequestId++;
     this.isDrawerOpen.set(false);
     this.selectedOrder.set(null);
     this.selectedOrderDetail.set(null);
+    this.isDetailLoading.set(false);
+    this.isDetailRefreshing.set(false);
     this.detailError.set(null);
     this.activeDetailOrderId = null;
   }
@@ -1019,22 +1277,32 @@ export class OrderService implements OnDestroy {
 
   clearOrders(): void {
     this.activeListRequestId++;
+    this.activeDetailRequestId++;
     this.isListHttpInFlight = false;
     this.activeDetailOrderId = null;
     this.updatingOrderIds.set(new Set());
     this.pendingVerificationOrderIds.set(new Set());
     this.ordersCache.clear();
+    this.detailCache.clear();
+    this.receiptCache.clear();
     this.cachedStoreId = null;
+    this.cachedDetailStoreId = null;
+    this.cachedReceiptStoreId = null;
+    this.recentLocalMutations.clear();
+    this.recentLocalCreatedOrderIds.clear();
     this.orders.set([]);
+    this.dashboardOrders.set([]);
     this.totalElements.set(0);
     this.totalPages.set(0);
     this.currentPage.set(0);
     this.isLoaded.set(false);
     this.isLoading.set(false);
+    this.isRefreshing.set(false);
     this.error.set(null);
     this.selectedOrder.set(null);
     this.selectedOrderDetail.set(null);
     this.isDetailLoading.set(false);
+    this.isDetailRefreshing.set(false);
     this.detailError.set(null);
     this.isDrawerOpen.set(false);
     this.isCreateModalOpen.set(false);
@@ -1044,8 +1312,59 @@ export class OrderService implements OnDestroy {
 
   invalidateCache(): void {
     this.ordersCache.clear();
+    this.markAllDetailsOutdated();
     this.cachedCountsStoreId = null;
     this.cachedTodayCountsKey = null;
+  }
+
+  private setDetailCache(
+    storeId: string,
+    orderId: string,
+    detail: DashboardPriorityOrder,
+    outdated: boolean,
+  ): void {
+    if (this.cachedDetailStoreId !== null && this.cachedDetailStoreId !== storeId) {
+      this.detailCache.clear();
+    }
+    this.cachedDetailStoreId = storeId;
+    if (this.detailCache.has(orderId)) {
+      this.detailCache.delete(orderId);
+    } else if (this.detailCache.size >= OrderService.MAX_DETAIL_CACHE) {
+      const oldest = this.detailCache.keys().next().value;
+      if (oldest) {
+        this.detailCache.delete(oldest);
+      }
+    }
+    this.detailCache.set(orderId, { detail, outdated });
+  }
+
+  private markDetailOutdated(orderId: string): void {
+    const entry = this.detailCache.get(orderId);
+    if (entry) {
+      entry.outdated = true;
+    }
+  }
+
+  private markAllDetailsOutdated(): void {
+    for (const entry of this.detailCache.values()) {
+      entry.outdated = true;
+    }
+  }
+
+  private refreshOpenDrawerIfNeeded(storeId: string, targetOrderId?: string): void {
+    const openOrderId = this.activeDetailOrderId;
+    if (
+      !this.isDrawerOpen() ||
+      !openOrderId ||
+      (targetOrderId && openOrderId !== targetOrderId) ||
+      this.isUpdating(openOrderId) ||
+      this.isDetailRefreshing()
+    ) {
+      return;
+    }
+    this.getOrderDetail(storeId, openOrderId, true).subscribe({
+      error: () => {},
+    });
   }
 
   clearCache(): void {

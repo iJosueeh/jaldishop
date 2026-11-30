@@ -1,4 +1,5 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, effect, input, signal } from '@angular/core';
+import { isValidImageUrl } from '../../../core/utils/image.utils';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
 
@@ -10,11 +11,27 @@ export type AvatarSize = 'sm' | 'md' | 'lg';
 })
 export class BusinessAvatar {
   readonly name = input<string>('');
+  readonly logoUrl = input<string | null | undefined>(null);
   readonly size = input<AvatarSize>('md');
+
+  readonly imageError = signal<boolean>(false);
+
+  constructor() {
+    effect(() => {
+      this.logoUrl();
+      this.imageError.set(false);
+    });
+  }
+
+  readonly hasValidLogo = computed(() => isValidImageUrl(this.logoUrl()) && !this.imageError());
 
   readonly initial = computed(() => {
     return this.name()?.trim().charAt(0).toUpperCase() || 'J';
   });
+
+  onImageError(): void {
+    this.imageError.set(true);
+  }
 
   readonly sizeClasses = computed(() => {
     switch (this.size()) {

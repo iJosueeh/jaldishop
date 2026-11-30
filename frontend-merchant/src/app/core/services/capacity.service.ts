@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import {
   CapacityConfiguration,
@@ -15,7 +16,21 @@ import { StompService } from './stomp.service';
 import { OrderService } from './order.service';
 import { InvalidationBusService } from './invalidation-bus.service';
 import { getLimaTimeParts, getOperatingDateLima } from '../utils/date.utils';
-import { catchError, finalize, Observable, of, shareReplay, switchMap, tap } from 'rxjs';
+import {
+  auditTime,
+  catchError,
+  filter,
+  finalize,
+  identity,
+  merge,
+  MonoTypeOperatorFunction,
+  Observable,
+  of,
+  shareReplay,
+  switchMap,
+  tap,
+  throwError,
+} from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -26,6 +41,7 @@ export class CapacityService {
   private readonly stompService = inject(StompService, { optional: true });
   private readonly orderService = inject(OrderService, { optional: true });
   private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef, { optional: true });
 
   private readonly baseUrl = `${environment.apiUrl}/capacity-configurations`;
   private readonly exceptionsUrl = `${environment.apiUrl}/capacity-exceptions`;
@@ -36,8 +52,21 @@ export class CapacityService {
 
   readonly exceptions = signal<CapacityException[]>([]);
   readonly isLoadingExceptions = signal<boolean>(false);
+  readonly isRefreshingExceptions = signal<boolean>(false);
+  readonly initialLoadingExceptions = computed(
+    () => this.isLoadingExceptions() && !this.areExceptionsLoaded() && this.exceptions().length === 0,
+  );
   readonly configurations = signal<CapacityConfiguration[]>([]);
   readonly isLoading = signal<boolean>(false);
+  readonly isRefreshing = signal<boolean>(false);
+  readonly initialLoading = computed(
+    () => this.isLoading() && !this.isLoaded() && this.configurations().length === 0,
+  );
+  readonly mutatingIds = signal<Set<string>>(new Set());
+
+  isMutating(id: string): boolean {
+    return this.mutatingIds().has(id);
+  }
 
   // Signals para ocupación real respaldada por backend (PR 5)
   readonly dailyOccupancy = signal<MerchantStoreCapacityOccupancy | null>(null);
@@ -93,84 +122,145 @@ export class CapacityService {
 
   private inFlightOccupancy$: Observable<MerchantStoreCapacityOccupancy | null> | null = null;
   private inFlightOccupancyKey: string | null = null;
+  private hasPendingOccupancyRefresh = false;
+  private pendingOccupancyStoreId: string | null = null;
+  private pendingOccupancyDate: string | null = null;
   private activeOccupancyRequestId = 0;
+
+  private inFlightConfigs$: Observable<CapacityConfiguration[]> | null = null;
+  private inFlightExceptions$: Observable<CapacityException[]> | null = null;
 
   constructor() {
     this.initRealtimeSubscriptions();
   }
 
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
+
+  private addMutatingId(id: string): void {
+    this.mutatingIds.update((set) => {
+      const next = new Set(set);
+      next.add(id);
+      return next;
+    });
+  }
+
+  private removeMutatingId(id: string): void {
+    this.mutatingIds.update((set) => {
+      if (!set.has(id)) return set;
+      const next = new Set(set);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  private dispatchLocalCapacityUpdate(): void {
+    const storeId = this.storeService.currentStore()?.id;
+    if (storeId) {
+      this.invalidationBus?.dispatchCapacityUpdated?.({
+        storeId,
+        date: getOperatingDateLima(),
+        source: 'LOCAL_MUTATION',
+      });
+    }
+  }
+
   private initRealtimeSubscriptions(): void {
     if (this.invalidationBus) {
-      this.invalidationBus.orderCreated$.subscribe((event) => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (!currentStoreId || event.storeId !== currentStoreId) {
-          return;
-        }
-        this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-      });
+      this.invalidationBus.sessionCleared$
+        ?.pipe(this.withDestroy())
+        .subscribe(() => this.clearCache());
 
-      this.invalidationBus.orderMutated$.subscribe((event) => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (!currentStoreId || event.storeId !== currentStoreId) {
-          return;
-        }
-        if (this.dailyOccupancy() !== null || this.isLoadingOccupancy()) {
-          this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-        }
-      });
+      const occupancyTriggers$: Observable<unknown>[] = [
+        this.invalidationBus.orderCreated$.pipe(
+          filter((event) => {
+            const currentStoreId = this.storeService.currentStore()?.id;
+            return !!currentStoreId && event.storeId === currentStoreId;
+          }),
+        ),
+        this.invalidationBus.orderMutated$.pipe(
+          filter((event) => {
+            if (event.source === 'OPTIMISTIC') return false;
+            const currentStoreId = this.storeService.currentStore()?.id;
+            if (!currentStoreId || event.storeId !== currentStoreId) return false;
+            return this.dailyOccupancy() !== null || this.isLoadingOccupancy();
+          }),
+        ),
+        this.invalidationBus.capacityUpdated$.pipe(
+          filter((event) => {
+            const currentStoreId = this.storeService.currentStore()?.id;
+            if (!currentStoreId || event.storeId !== currentStoreId) return false;
+            if (event.source === 'LOCAL_MUTATION') {
+              return this.dailyOccupancy() !== null || this.isLoadingOccupancy();
+            }
+            return true;
+          }),
+        ),
+        this.invalidationBus.reconnected$.pipe(
+          filter(() => !!this.storeService.currentStore()?.id),
+        ),
+        this.invalidationBus.cacheInvalidated$.pipe(
+          filter(
+            (event) =>
+              (event.module === 'CAPACITY' || event.module === 'ALL') &&
+              !!this.storeService.currentStore()?.id,
+          ),
+        ),
+      ];
 
-      this.invalidationBus.capacityUpdated$.subscribe((event) => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (!currentStoreId || event.storeId !== currentStoreId) {
-          return;
-        }
-        this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-      });
-
-      this.invalidationBus.reconnected$.subscribe(() => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (currentStoreId) {
-          this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-        }
-      });
-
-      this.invalidationBus.cacheInvalidated$.subscribe((event) => {
-        if (event.module === 'CAPACITY' || event.module === 'ALL') {
+      merge(...occupancyTriggers$)
+        .pipe(this.withDestroy())
+        .subscribe(() => {
           const currentStoreId = this.storeService.currentStore()?.id;
           if (currentStoreId) {
-            this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
+            this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe({ error: () => {} });
           }
-        }
-      });
+        });
     }
 
     if (this.stompService) {
-      this.stompService.orderConfirmed$.subscribe((event) => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (!currentStoreId || event.storeId !== currentStoreId) {
-          return;
-        }
-        this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-      });
+      this.stompService.orderConfirmed$
+        .pipe(
+          filter((event) => {
+            const currentStoreId = this.storeService.currentStore()?.id;
+            return !!currentStoreId && event.storeId === currentStoreId;
+          }),
+          this.withDestroy(),
+        )
+        .subscribe(() => {
+          const currentStoreId = this.storeService.currentStore()?.id;
+          if (currentStoreId) {
+            this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe({ error: () => {} });
+          }
+        });
 
-      this.stompService.reconnected$.subscribe(() => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (currentStoreId) {
-          this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-        }
-      });
+      this.stompService.reconnected$
+        .pipe(this.withDestroy())
+        .subscribe(() => {
+          const currentStoreId = this.storeService.currentStore()?.id;
+          if (currentStoreId) {
+            this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe({ error: () => {} });
+          }
+        });
     }
 
     if (this.orderService) {
-      this.orderService.orderMutated$.subscribe((event) => {
-        const currentStoreId = this.storeService.currentStore()?.id;
-        if (!currentStoreId || event.storeId !== currentStoreId) {
-          return;
-        }
-        if (this.dailyOccupancy() !== null || this.isLoadingOccupancy()) {
-          this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe();
-        }
-      });
+      this.orderService.orderMutated$
+        .pipe(
+          filter((event) => {
+            const currentStoreId = this.storeService.currentStore()?.id;
+            if (!currentStoreId || event.storeId !== currentStoreId) return false;
+            return this.dailyOccupancy() !== null || this.isLoadingOccupancy();
+          }),
+          this.withDestroy(),
+        )
+        .subscribe(() => {
+          const currentStoreId = this.storeService.currentStore()?.id;
+          if (currentStoreId) {
+            this.loadDailyOccupancy(currentStoreId, undefined, true).subscribe({ error: () => {} });
+          }
+        });
     }
   }
 
@@ -219,23 +309,49 @@ export class CapacityService {
       return of(this.configurations());
     }
 
-    this.isLoading.set(true);
-    return this.http.get<CapacityConfiguration[]>(this.baseUrl).pipe(
+    if (!forceRefresh && this.inFlightConfigs$) {
+      return this.inFlightConfigs$;
+    }
+
+    if (this.isLoaded() && this.configurations().length > 0) {
+      this.isRefreshing.set(true);
+    } else {
+      this.isLoading.set(true);
+    }
+
+    const req$ = this.http.get<CapacityConfiguration[]>(this.baseUrl).pipe(
       tap({
         next: (config) => {
           this.configurations.set(config);
           this.isLoaded.set(true);
           this.isLoading.set(false);
+          this.isRefreshing.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: () => {
+          this.isLoading.set(false);
+          this.isRefreshing.set(false);
+        },
       }),
+      finalize(() => {
+        if (this.inFlightConfigs$ === req$) {
+          this.inFlightConfigs$ = null;
+        }
+      }),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+
+    if (!forceRefresh) {
+      this.inFlightConfigs$ = req$;
+    }
+
+    return req$;
   }
 
   createConfiguration(request: CreateCapacityConfigRequest): Observable<CapacityConfiguration> {
     return this.http.post<CapacityConfiguration>(this.baseUrl, request).pipe(
       tap((created) => {
         this.configurations.update((list) => [...list, created]);
+        this.dispatchLocalCapacityUpdate();
       }),
     );
   }
@@ -247,23 +363,58 @@ export class CapacityService {
     return this.http.put<CapacityConfiguration>(`${this.baseUrl}/${id}`, request).pipe(
       tap((updated) => {
         this.configurations.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
     );
   }
 
   activateConfiguration(id: string): Observable<CapacityConfiguration> {
+    const previousItem = this.configurations().find((item) => item.id === id);
+    this.addMutatingId(id);
+    if (previousItem) {
+      this.configurations.update((list) =>
+        list.map((item) => (item.id === id ? { ...item, status: 'ACTIVE' } : item)),
+      );
+    }
     return this.http.patch<CapacityConfiguration>(`${this.baseUrl}/${id}/activate`, {}).pipe(
       tap((updated) => {
         this.configurations.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
+      catchError((err) => {
+        if (previousItem) {
+          this.configurations.update((list) =>
+            list.map((item) => (item.id === id ? previousItem : item)),
+          );
+        }
+        return throwError(() => err);
+      }),
+      finalize(() => this.removeMutatingId(id)),
     );
   }
 
   deactivateConfiguration(id: string): Observable<CapacityConfiguration> {
+    const previousItem = this.configurations().find((item) => item.id === id);
+    this.addMutatingId(id);
+    if (previousItem) {
+      this.configurations.update((list) =>
+        list.map((item) => (item.id === id ? { ...item, status: 'INACTIVE' } : item)),
+      );
+    }
     return this.http.patch<CapacityConfiguration>(`${this.baseUrl}/${id}/deactivate`, {}).pipe(
       tap((updated) => {
         this.configurations.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
+      catchError((err) => {
+        if (previousItem) {
+          this.configurations.update((list) =>
+            list.map((item) => (item.id === id ? previousItem : item)),
+          );
+        }
+        return throwError(() => err);
+      }),
+      finalize(() => this.removeMutatingId(id)),
     );
   }
 
@@ -272,23 +423,49 @@ export class CapacityService {
       return of(this.exceptions());
     }
 
-    this.isLoadingExceptions.set(true);
-    return this.http.get<CapacityException[]>(this.exceptionsUrl).pipe(
+    if (!forceRefresh && this.inFlightExceptions$) {
+      return this.inFlightExceptions$;
+    }
+
+    if (this.areExceptionsLoaded() && this.exceptions().length > 0) {
+      this.isRefreshingExceptions.set(true);
+    } else {
+      this.isLoadingExceptions.set(true);
+    }
+
+    const req$ = this.http.get<CapacityException[]>(this.exceptionsUrl).pipe(
       tap({
         next: (list) => {
           this.exceptions.set(list);
           this.areExceptionsLoaded.set(true);
           this.isLoadingExceptions.set(false);
+          this.isRefreshingExceptions.set(false);
         },
-        error: () => this.isLoadingExceptions.set(false),
+        error: () => {
+          this.isLoadingExceptions.set(false);
+          this.isRefreshingExceptions.set(false);
+        },
       }),
+      finalize(() => {
+        if (this.inFlightExceptions$ === req$) {
+          this.inFlightExceptions$ = null;
+        }
+      }),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+
+    if (!forceRefresh) {
+      this.inFlightExceptions$ = req$;
+    }
+
+    return req$;
   }
 
   createException(request: CreateCapacityExceptionRequest): Observable<CapacityException> {
     return this.http.post<CapacityException>(this.exceptionsUrl, request).pipe(
       tap((created) => {
         this.exceptions.update((list) => [...list, created]);
+        this.dispatchLocalCapacityUpdate();
       }),
     );
   }
@@ -300,43 +477,84 @@ export class CapacityService {
     return this.http.put<CapacityException>(`${this.exceptionsUrl}/${id}`, request).pipe(
       tap((updated) => {
         this.exceptions.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
     );
   }
 
   activateException(id: string): Observable<CapacityException> {
+    const previousItem = this.exceptions().find((item) => item.id === id);
+    this.addMutatingId(id);
+    if (previousItem) {
+      this.exceptions.update((list) =>
+        list.map((item) => (item.id === id ? { ...item, status: 'ACTIVE' } : item)),
+      );
+    }
     return this.http.patch<CapacityException>(`${this.exceptionsUrl}/${id}/activate`, {}).pipe(
       tap((updated) => {
         this.exceptions.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
+      catchError((err) => {
+        if (previousItem) {
+          this.exceptions.update((list) =>
+            list.map((item) => (item.id === id ? previousItem : item)),
+          );
+        }
+        return throwError(() => err);
+      }),
+      finalize(() => this.removeMutatingId(id)),
     );
   }
 
   deactivateException(id: string): Observable<CapacityException> {
+    const previousItem = this.exceptions().find((item) => item.id === id);
+    this.addMutatingId(id);
+    if (previousItem) {
+      this.exceptions.update((list) =>
+        list.map((item) => (item.id === id ? { ...item, status: 'INACTIVE' } : item)),
+      );
+    }
     return this.http.patch<CapacityException>(`${this.exceptionsUrl}/${id}/deactivate`, {}).pipe(
       tap((updated) => {
         this.exceptions.update((list) => list.map((item) => (item.id === id ? updated : item)));
+        this.dispatchLocalCapacityUpdate();
       }),
+      catchError((err) => {
+        if (previousItem) {
+          this.exceptions.update((list) =>
+            list.map((item) => (item.id === id ? previousItem : item)),
+          );
+        }
+        return throwError(() => err);
+      }),
+      finalize(() => this.removeMutatingId(id)),
     );
   }
 
   deleteConfiguration(id: string): Observable<{ id: string; action: string; message: string }> {
+    this.addMutatingId(id);
     return this.http
       .delete<{ id: string; action: string; message: string }>(`${this.baseUrl}/${id}`)
       .pipe(
         tap(() => {
           this.configurations.update((list) => list.filter((item) => item.id !== id));
+          this.dispatchLocalCapacityUpdate();
         }),
+        finalize(() => this.removeMutatingId(id)),
       );
   }
 
   deleteException(id: string): Observable<{ id: string; action: string; message: string }> {
+    this.addMutatingId(id);
     return this.http
       .delete<{ id: string; action: string; message: string }>(`${this.exceptionsUrl}/${id}`)
       .pipe(
         tap(() => {
           this.exceptions.update((list) => list.filter((item) => item.id !== id));
+          this.dispatchLocalCapacityUpdate();
         }),
+        finalize(() => this.removeMutatingId(id)),
       );
   }
 
@@ -390,7 +608,12 @@ export class CapacityService {
     force: boolean,
   ): Observable<MerchantStoreCapacityOccupancy | null> {
     const cacheKey = `${storeId}_${date}`;
-    if (!force && this.inFlightOccupancy$ && this.inFlightOccupancyKey === cacheKey) {
+    if (this.inFlightOccupancy$ && this.inFlightOccupancyKey === cacheKey) {
+      if (force) {
+        this.hasPendingOccupancyRefresh = true;
+        this.pendingOccupancyStoreId = storeId;
+        this.pendingOccupancyDate = date;
+      }
       return this.inFlightOccupancy$;
     }
 
@@ -401,6 +624,16 @@ export class CapacityService {
         if (this.inFlightOccupancyKey === cacheKey) {
           this.inFlightOccupancy$ = null;
           this.inFlightOccupancyKey = null;
+          if (this.hasPendingOccupancyRefresh) {
+            const pStore = this.pendingOccupancyStoreId;
+            const pDate = this.pendingOccupancyDate;
+            this.hasPendingOccupancyRefresh = false;
+            this.pendingOccupancyStoreId = null;
+            this.pendingOccupancyDate = null;
+            if (pStore && pDate && this.storeService.currentStore()?.id === pStore) {
+              this.fetchOccupancyDeduplicated(pStore, pDate, false).subscribe({ error: () => {} });
+            }
+          }
         }
       }),
     );
@@ -448,13 +681,23 @@ export class CapacityService {
   clearCache(): void {
     this.configurations.set([]);
     this.isLoaded.set(false);
+    this.isLoading.set(false);
+    this.isRefreshing.set(false);
     this.exceptions.set([]);
     this.areExceptionsLoaded.set(false);
+    this.isLoadingExceptions.set(false);
+    this.isRefreshingExceptions.set(false);
+    this.mutatingIds.set(new Set());
     this.dailyOccupancy.set(null);
     this.occupancyError.set(null);
     this.isLoadingOccupancy.set(false);
     this.inFlightOccupancy$ = null;
     this.inFlightOccupancyKey = null;
+    this.hasPendingOccupancyRefresh = false;
+    this.pendingOccupancyStoreId = null;
+    this.pendingOccupancyDate = null;
+    this.inFlightConfigs$ = null;
+    this.inFlightExceptions$ = null;
     this.activeOccupancyRequestId++;
   }
 

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { AdminService } from '../../../core/services/admin.service';
@@ -45,7 +46,7 @@ export class AdminAuditLogs implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   readonly auditLogs = this.adminService.auditLogs;
-  readonly isLoading = this.adminService.isLoadingAuditLogs;
+  readonly isLoading = this.adminService.initialLoadingAuditLogs ?? this.adminService.isLoadingAuditLogs;
   readonly totalItems = this.adminService.totalAuditLogs;
 
   readonly currentPage = signal<number>(1);
@@ -85,14 +86,20 @@ export class AdminAuditLogs implements OnInit {
   }
 
   refreshLogs(): void {
+    const query: { page: number; size: number; action?: string; status?: string } = {
+      page: this.currentPage() - 1,
+      size: this.pageSize(),
+    };
+    if (this.actionFilter()) {
+      query.action = this.actionFilter();
+    }
+    if (this.statusFilter()) {
+      query.status = this.statusFilter();
+    }
     this.adminService
-      .loadAuditLogs({
-        page: this.currentPage() - 1,
-        size: this.pageSize(),
-        action: this.actionFilter() || undefined,
-        status: this.statusFilter() || undefined,
-      })
-      .subscribe();
+      .loadAuditLogs(query)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   onActionFilterChange(event: Event): void {
@@ -111,9 +118,7 @@ export class AdminAuditLogs implements OnInit {
 
   onPageChange(page: number): void {
     this.currentPage.set(page);
-    this.adminService
-      .loadAuditLogs({ page: page - 1, size: this.pageSize() })
-      .subscribe();
+    this.refreshLogs();
   }
 
   inspectLog(log: AdminAuditLog): void {

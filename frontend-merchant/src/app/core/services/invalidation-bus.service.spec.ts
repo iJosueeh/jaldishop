@@ -131,4 +131,38 @@ describe('InvalidationBusService', () => {
     });
     sub.unsubscribe();
   });
+
+  it('debe emitir eventos transversales para productos, cupones, perfil, admin y limpieza de sesión', () => {
+    const productEvents: string[] = [];
+    const promoEvents: string[] = [];
+    const profileEvents: string[] = [];
+    const adminEvents: string[] = [];
+    let sessionClearedCount = 0;
+
+    const s1 = service.productCatalogMutated$.subscribe((e) => productEvents.push(`${e.productId}:${e.action}`));
+    const s2 = service.promoCodesMutated$.subscribe((e) => promoEvents.push(`${e.scope}:${e.action}`));
+    const s3 = service.userProfileMutated$.subscribe((e) => profileEvents.push(e.fullName ?? ''));
+    const s4 = service.adminEntityMutated$.subscribe((e) => adminEvents.push(`${e.entity}:${e.action}`));
+    const s5 = service.sessionCleared$.subscribe(() => {
+      sessionClearedCount += 1;
+    });
+
+    service.dispatchProductCatalogMutated({ storeId: 's1', productId: 'p1', action: 'UPDATED' });
+    service.dispatchPromoCodesMutated({ storeId: 's1', scope: 'STORE', promoId: 'c1', action: 'DELETED' });
+    service.dispatchUserProfileMutated({ userId: 'u1', fullName: 'Ana Pérez' });
+    service.dispatchAdminEntityMutated({ entity: 'STORE', entityId: 's1', action: 'STATUS_CHANGED' });
+    service.dispatchSessionCleared();
+
+    expect(productEvents).toEqual(['p1:UPDATED']);
+    expect(promoEvents).toEqual(['STORE:DELETED']);
+    expect(profileEvents).toEqual(['Ana Pérez']);
+    expect(adminEvents).toEqual(['STORE:STATUS_CHANGED']);
+    expect(sessionClearedCount).toBe(1);
+
+    s1.unsubscribe();
+    s2.unsubscribe();
+    s3.unsubscribe();
+    s4.unsubscribe();
+    s5.unsubscribe();
+  });
 });

@@ -23,16 +23,55 @@
     }
   </div>
 
-  <!-- Filtro de Estado -->
-  <div class="flex items-center gap-2">
-    <select
-      [value]="selectedStatus()"
-      (change)="onStatusChange($event)"
-      class="py-2 px-3 rounded-xl bg-surface border border-outline-variant/30 text-xs font-bold text-on-surface focus:outline-hidden cursor-pointer"
+  <!-- Filtro de Estado (Segmented Pills) -->
+  <div
+    class="inline-flex items-center gap-1 p-1 rounded-xl bg-surface border border-outline-variant/30 shrink-0 overflow-x-auto"
+    role="group"
+    aria-label="Filtrar por estado"
+  >
+    <button
+      type="button"
+      (click)="selectStatus('ALL')"
+      [attr.aria-pressed]="selectedStatus() === 'ALL'"
+      [class.bg-primary]="selectedStatus() === 'ALL'"
+      [class.text-on-primary]="selectedStatus() === 'ALL'"
+      [class.shadow-2xs]="selectedStatus() === 'ALL'"
+      [class.text-on-surface-variant]="selectedStatus() !== 'ALL'"
+      [class.hover:text-on-surface]="selectedStatus() !== 'ALL'"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5"
     >
-      <option value="ALL">Todos los comerciantes</option>
-      <option value="ACTIVE">Activos</option>
-      <option value="SUSPENDED">Suspendidos</option>
-    </select>
+      <span>Todos</span>
+      <span class="tabular-nums opacity-80">({{ totalCount() }})</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="selectStatus('ACTIVE')"
+      [attr.aria-pressed]="selectedStatus() === 'ACTIVE'"
+      [class.bg-primary]="selectedStatus() === 'ACTIVE'"
+      [class.text-on-primary]="selectedStatus() === 'ACTIVE'"
+      [class.shadow-2xs]="selectedStatus() === 'ACTIVE'"
+      [class.text-on-surface-variant]="selectedStatus() !== 'ACTIVE'"
+      [class.hover:text-on-surface]="selectedStatus() !== 'ACTIVE'"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+    >
+      <span>Activos</span>
+      <span class="tabular-nums opacity-80">({{ activeCount() }})</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="selectStatus('SUSPENDED')"
+      [attr.aria-pressed]="selectedStatus() === 'SUSPENDED'"
+      [class.bg-primary]="selectedStatus() === 'SUSPENDED'"
+      [class.text-on-primary]="selectedStatus() === 'SUSPENDED'"
+      [class.shadow-2xs]="selectedStatus() === 'SUSPENDED'"
+      [class.text-on-surface-variant]="selectedStatus() !== 'SUSPENDED'"
+      [class.hover:text-on-surface]="selectedStatus() !== 'SUSPENDED'"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+    >
+      <span>Suspendidos</span>
+      <span class="tabular-nums opacity-80">({{ suspendedCount() }})</span>
+    </button>
   </div>
 </div>

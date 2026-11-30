@@ -16,6 +16,8 @@ import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @Transactional
 public class UpdateProductService {
@@ -29,7 +31,8 @@ public class UpdateProductService {
     }
 
     public Product execute(UpdateProductCommand command) {
-        Product product = productRepository.findByIdAndStoreId(command.productId(), command.storeId())
+        Product product = productRepository.lockByIdAndStoreIdForUpdate(command.productId(), command.storeId())
+                .or(() -> productRepository.findByIdAndStoreId(command.productId(), command.storeId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado o no pertenece a la tienda"));
 
         if (command.name() == null || command.name().trim().isEmpty()) {
@@ -48,12 +51,22 @@ public class UpdateProductService {
             throw new ConflictException("PRODUCT_SLUG_ALREADY_EXISTS", "Ya existe un producto con el slug '" + resolvedSlug + "' en esta tienda");
         }
 
+        List<String> resolvedImages = ProductImageUrlUtils.resolveForPersistence(command.images(), command.imageUrl());
+        String primaryImageUrl;
+        if (command.images() != null) {
+            primaryImageUrl = resolvedImages.isEmpty() ? null : resolvedImages.get(0);
+        } else {
+            primaryImageUrl = (command.imageUrl() != null && !command.imageUrl().isBlank())
+                    ? resolvedImages.get(0)
+                    : command.imageUrl();
+        }
+
         product.update(
                 command.categoryId(),
                 command.name().trim(),
                 resolvedSlug,
                 command.description(),
-                command.imageUrl()
+                primaryImageUrl
         );
 
         if (command.status() != null && !command.status().isBlank()) {
@@ -65,6 +78,10 @@ public class UpdateProductService {
             }
         }
 
-        return productRepository.save(product);
+        Product saved = productRepository.save(product);
+        if (resolvedImages != null) {
+            productRepository.replaceProductImages(saved.getId(), resolvedImages);
+        }
+        return saved;
     }
 }

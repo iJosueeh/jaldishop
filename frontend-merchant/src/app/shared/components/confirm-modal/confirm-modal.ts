@@ -29,6 +29,8 @@ export class ConfirmModal {
   readonly confirmText = input<string>('Eliminar');
   readonly cancelText = input<string>('Cancelar');
   readonly isDanger = input<boolean>(true);
+  readonly isLoading = input<boolean>(false);
+  readonly closeOnConfirm = input<boolean>(true);
 
   readonly confirm = output<void>();
   readonly cancel = output<void>();
@@ -65,13 +67,18 @@ export class ConfirmModal {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    if (this.isRendered() && !this.isClosing()) {
+    if (this.isRendered() && !this.isClosing() && !this.isLoading()) {
       this.onCancel();
     }
   }
 
   onConfirm(): void {
-    if (this.isClosing()) return;
+    if (this.isClosing() || this.isLoading()) return;
+    if (!this.closeOnConfirm()) {
+      this.confirm.emit();
+      this.confirmed.emit();
+      return;
+    }
     this.triggerExitAnimation(() => {
       this.confirm.emit();
       this.confirmed.emit();
@@ -80,7 +87,7 @@ export class ConfirmModal {
   }
 
   onCancel(): void {
-    if (this.isClosing()) return;
+    if (this.isClosing() || this.isLoading()) return;
     this.triggerExitAnimation(() => {
       this.cancel.emit();
       this.cancelled.emit();
@@ -89,7 +96,7 @@ export class ConfirmModal {
   }
 
   onBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
+    if (event.target === event.currentTarget && !this.isLoading()) {
       this.onCancel();
     }
   }

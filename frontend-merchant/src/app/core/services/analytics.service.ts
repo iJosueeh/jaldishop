@@ -1,6 +1,18 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, catchError, finalize, tap, throwError } from 'rxjs';
+import {
+  Observable,
+  auditTime,
+  catchError,
+  filter,
+  finalize,
+  identity,
+  merge,
+  MonoTypeOperatorFunction,
+  tap,
+  throwError,
+} from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AnalyticsDateRangePreset,
@@ -29,14 +41,21 @@ export class AnalyticsService {
   private readonly storeService = inject(StoreService);
   private readonly toastService = inject(ToastService);
   private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef, { optional: true });
 
   private readonly baseUrl = `${environment.apiUrl}/merchant/analytics`;
 
   readonly summary = signal<MerchantAnalyticsSummaryResponse | null>(null);
   readonly isLoading = signal<boolean>(false);
+  readonly isRefreshing = signal<boolean>(false);
+  readonly initialLoading = computed(() => this.isLoading() && this.summary() === null);
   readonly isExportingPdf = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly isOutdated = signal<boolean>(false);
+  readonly isViewActive = signal<boolean>(false);
+
+  private loadedStoreId: string | null = null;
+  private requestSequence = 0;
 
   readonly selectedPreset = signal<AnalyticsDateRangePreset>('30D');
   readonly toDate = signal<string>(getOperatingDateLima());
@@ -46,47 +65,67 @@ export class AnalyticsService {
     this.initEventSubscriptions();
   }
 
+  private withDestroy<T>(): MonoTypeOperatorFunction<T> {
+    return this.destroyRef ? takeUntilDestroyed(this.destroyRef) : identity;
+  }
+
   private initEventSubscriptions(): void {
-    if (this.invalidationBus) {
-      this.invalidationBus.orderMutated$.subscribe((event) => {
-        const activeStoreId = this.storeService.currentStore()?.id;
-        if (activeStoreId && event.storeId !== activeStoreId) {
-          return;
-        }
-        if (event.status === 'COMPLETED' || event.status === 'CANCELLED') {
-          this.invalidateCache();
-        }
-      });
+    if (!this.invalidationBus) return;
 
-      this.invalidationBus.orderCreated$.subscribe((event) => {
-        const activeStoreId = this.storeService.currentStore()?.id;
-        if (activeStoreId && event.storeId !== activeStoreId) {
-          return;
-        }
-        this.invalidateCache();
-      });
+    this.invalidationBus.sessionCleared$
+      ?.pipe(this.withDestroy())
+      .subscribe(() => this.clearCache());
 
-      this.invalidationBus.reconnected$.subscribe(() => {
-        this.invalidateCache();
-      });
+    const triggers$: Observable<unknown>[] = [
+      this.invalidationBus.orderMutated$.pipe(
+        filter((event) => {
+          if (event.source === 'OPTIMISTIC') return false;
+          const activeStoreId = this.storeService.currentStore()?.id;
+          if (activeStoreId && event.storeId !== activeStoreId) return false;
+          return event.status === 'COMPLETED' || event.status === 'CANCELLED';
+        }),
+      ),
+      this.invalidationBus.orderCreated$.pipe(
+        filter((event) => {
+          const activeStoreId = this.storeService.currentStore()?.id;
+          return !activeStoreId || event.storeId === activeStoreId;
+        }),
+      ),
+      this.invalidationBus.reconnected$,
+      this.invalidationBus.cacheInvalidated$.pipe(
+        filter((event) => event.module === 'ANALYTICS' || event.module === 'ALL'),
+      ),
+    ];
 
-      this.invalidationBus.cacheInvalidated$.subscribe((event) => {
-        if (event.module === 'ANALYTICS' || event.module === 'ALL') {
-          this.invalidateCache();
-        }
-      });
-    }
+    merge(...triggers$)
+      .pipe(
+        tap(() => this.isOutdated.set(true)),
+        auditTime(400),
+        this.withDestroy(),
+      )
+      .subscribe(() => this.invalidateCache());
   }
 
   invalidateCache(): void {
     this.isOutdated.set(true);
+    if (this.isViewActive()) {
+      this.loadSummary(undefined, undefined, true).subscribe({ error: () => {} });
+    }
   }
 
   /**
    * Carga el resumen analítico y financiero para el rango seleccionado.
    */
-  loadSummary(from?: string, to?: string): Observable<MerchantAnalyticsSummaryResponse> {
-    const activeStoreId = this.storeService.currentStore()?.id;
+  loadSummary(
+    from?: string,
+    to?: string,
+    silent = false,
+  ): Observable<MerchantAnalyticsSummaryResponse> {
+    const activeStoreId = this.storeService.currentStore()?.id ?? null;
+    if (activeStoreId && this.loadedStoreId && this.loadedStoreId !== activeStoreId) {
+      this.summary.set(null);
+    }
+
     const fromParam = from || this.fromDate();
     const toParam = to || this.toDate();
 
@@ -98,24 +137,48 @@ export class AnalyticsService {
       params = params.set('storeId', activeStoreId);
     }
 
-    this.isLoading.set(true);
+    const seq = ++this.requestSequence;
+    if (silent && this.summary() !== null) {
+      this.isRefreshing.set(true);
+    } else {
+      this.isLoading.set(true);
+    }
     this.error.set(null);
 
     return this.http.get<MerchantAnalyticsSummaryResponse>(`${this.baseUrl}/summary`, { params }).pipe(
       tap((res) => {
+        if (seq !== this.requestSequence) return;
+        this.loadedStoreId = activeStoreId;
         this.summary.set(res);
         this.isOutdated.set(false);
       }),
       catchError((err) => {
-        const message = err?.error?.message || 'Error al cargar las métricas financieras.';
-        this.error.set(message);
-        this.toastService.error(message);
+        if (seq === this.requestSequence) {
+          const message = err?.error?.message || 'Error al cargar las métricas financieras.';
+          this.error.set(message);
+          if (!silent) {
+            this.toastService.error(message);
+          }
+        }
         return throwError(() => err);
       }),
       finalize(() => {
-        this.isLoading.set(false);
-      })
+        if (seq === this.requestSequence) {
+          this.isLoading.set(false);
+          this.isRefreshing.set(false);
+        }
+      }),
     );
+  }
+
+  clearCache(): void {
+    this.requestSequence++;
+    this.loadedStoreId = null;
+    this.summary.set(null);
+    this.isLoading.set(false);
+    this.isRefreshing.set(false);
+    this.isOutdated.set(false);
+    this.error.set(null);
   }
 
   /**

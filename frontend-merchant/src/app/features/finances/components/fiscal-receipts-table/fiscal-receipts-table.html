@@ -1,5 +1,5 @@
 <div class="rounded-2xl bg-card border border-border shadow-xs overflow-hidden">
-  <div class="p-5 sm:p-6 border-b border-border/60 flex items-center justify-between gap-3">
+  <div class="p-5 sm:p-6 border-b border-border/60 flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-[#005141]/10 text-[#005141] flex items-center justify-center shrink-0">
         <ng-icon name="matReceiptLongOutline" class="text-xl" />
@@ -11,16 +11,63 @@
         </p>
       </div>
     </div>
+
+    <div class="flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border/50" role="group" aria-label="Filtrar por tipo de comprobante">
+      <button
+        type="button"
+        (click)="setDocTypeFilter('')"
+        [attr.aria-pressed]="docTypeFilter() === ''"
+        [class.bg-card]="docTypeFilter() === ''"
+        [class.text-primary]="docTypeFilter() === ''"
+        [class.shadow-2xs]="docTypeFilter() === ''"
+        class="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-ring"
+      >
+        Todos
+      </button>
+      <button
+        type="button"
+        (click)="setDocTypeFilter('03')"
+        [attr.aria-pressed]="docTypeFilter() === '03'"
+        [class.bg-card]="docTypeFilter() === '03'"
+        [class.text-primary]="docTypeFilter() === '03'"
+        [class.shadow-2xs]="docTypeFilter() === '03'"
+        class="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-ring"
+      >
+        Boleta 03
+      </button>
+      <button
+        type="button"
+        (click)="setDocTypeFilter('01')"
+        [attr.aria-pressed]="docTypeFilter() === '01'"
+        [class.bg-card]="docTypeFilter() === '01'"
+        [class.text-primary]="docTypeFilter() === '01'"
+        [class.shadow-2xs]="docTypeFilter() === '01'"
+        class="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-ring"
+      >
+        Factura 01
+      </button>
+      <button
+        type="button"
+        (click)="setDocTypeFilter('00')"
+        [attr.aria-pressed]="docTypeFilter() === '00'"
+        [class.bg-card]="docTypeFilter() === '00'"
+        [class.text-primary]="docTypeFilter() === '00'"
+        [class.shadow-2xs]="docTypeFilter() === '00'"
+        class="h-7 px-2.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-ring"
+      >
+        Nota 00
+      </button>
+    </div>
   </div>
 
-  @if (billingService.isReceiptsLoading()) {
-    <div class="p-6 text-xs text-muted-foreground">Cargando comprobantes emitidos...</div>
+  @if (billingService.initialReceiptsLoading()) {
+    <app-skeleton-table [rows]="4" [showAvatar]="false" label="Cargando comprobantes emitidos..." />
   } @else if (billingService.receipts().length === 0) {
     <div class="p-8 text-center text-xs text-muted-foreground">
       Aún no hay comprobantes emitidos. Se generarán automáticamente cuando tus clientes completen una compra.
     </div>
   } @else {
-    <div class="overflow-x-auto">
+    <div tabindex="0" role="region" aria-label="Comprobantes emitidos SUNAT" class="overflow-x-auto focus-ring">
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="border-b border-border/60 bg-muted/30 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -80,5 +127,34 @@
         </tbody>
       </table>
     </div>
+
+    @if (totalPages() > 1) {
+      <div class="px-5 py-3.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span class="font-mono tabular-nums">
+          Mostrando {{ rangeStart() }}–{{ rangeEnd() }} de {{ totalElements() }}
+        </span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="goToPage(page() - 1)"
+            [disabled]="page() === 0 || isLoading()"
+            class="h-8 px-3 rounded-lg border border-border bg-card text-foreground font-semibold hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-ring"
+          >
+            Anterior
+          </button>
+          <span class="font-mono tabular-nums text-foreground font-semibold px-1">
+            {{ page() + 1 }} / {{ totalPages() }}
+          </span>
+          <button
+            type="button"
+            (click)="goToPage(page() + 1)"
+            [disabled]="page() + 1 >= totalPages() || isLoading()"
+            class="h-8 px-3 rounded-lg border border-border bg-card text-foreground font-semibold hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-ring"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+    }
   }
 </div>

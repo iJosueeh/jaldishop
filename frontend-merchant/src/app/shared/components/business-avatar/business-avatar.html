@@ -1,4 +1,14 @@
-<div class="bg-amber-100 text-amber-800 font-extrabold flex items-center justify-center border-amber-200 shrink-0 shadow-xs select-none transition-all"
-    [class]="sizeClasses()">
-    {{ initial() }}
-</div>
+@if (hasValidLogo()) {
+    <img
+        [src]="logoUrl()"
+        [alt]="name() || 'Logo del negocio'"
+        (error)="onImageError()"
+        class="object-cover shrink-0 shadow-xs select-none transition-all border-amber-200 bg-surface-container-lowest"
+        [class]="sizeClasses()"
+    />
+} @else {
+    <div class="bg-amber-100 text-amber-800 font-extrabold flex items-center justify-center border-amber-200 shrink-0 shadow-xs select-none transition-all"
+        [class]="sizeClasses()">
+        {{ initial() }}
+    </div>
+}

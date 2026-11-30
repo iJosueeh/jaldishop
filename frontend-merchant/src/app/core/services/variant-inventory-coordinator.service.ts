@@ -1,8 +1,10 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 import { ProductService } from './product.service';
 import { InventoryService } from './inventory.service';
 import { TokenService } from './token-service';
+import { InvalidationBusService } from './invalidation-bus.service';
+import { StoreService } from './store.service';
 import {
   CreateProductVariantRequest,
   ProductVariant,
@@ -39,6 +41,8 @@ export class VariantInventoryCoordinatorService {
   private readonly productService = inject(ProductService);
   private readonly inventoryService = inject(InventoryService);
   private readonly tokenService = inject(TokenService);
+  private readonly invalidationBus = inject(InvalidationBusService, { optional: true });
+  private readonly storeService = inject(StoreService, { optional: true });
 
   /**
    * Valida en memoria los parámetros de inventario según las reglas de negocio:
@@ -97,6 +101,7 @@ export class VariantInventoryCoordinatorService {
     storeId: string,
     productId: string,
     request: CreateVariantWithInventoryRequest,
+    options?: { suppressBus?: boolean },
   ): Observable<VariantInventoryResult> {
     // Aislamiento de sesión: verificar validez de token
     if (!this.tokenService.hasValidToken()) {
@@ -122,9 +127,25 @@ export class VariantInventoryCoordinatorService {
       attributes: request.attributes || [],
     };
 
+    const emitCatalogAndInventorySync = (variantId?: string) => {
+      if (options?.suppressBus) return;
+      this.invalidationBus?.dispatchProductCatalogMutated?.({
+        storeId,
+        productId,
+        variantId,
+        action: 'UPDATED',
+      });
+      this.invalidationBus?.dispatchCacheInvalidated?.({
+        storeId,
+        module: 'INVENTORY',
+        origin: 'MERCHANT',
+      });
+    };
+
     // Caso 1: Sin seguimiento de inventario
     if (!request.tracksInventory) {
       return this.productService.createProductVariant(storeId, productId, variantPayload).pipe(
+        tap((createdVariant) => emitCatalogAndInventorySync(createdVariant.id)),
         map((createdVariant) => ({
           success: true,
           variant: createdVariant,
@@ -163,6 +184,7 @@ export class VariantInventoryCoordinatorService {
               return this.inventoryService
                 .updateThreshold(createdVariant.id, lowStockThreshold)
                 .pipe(
+                  tap(() => emitCatalogAndInventorySync(createdVariant.id)),
                   map((thresholdResponse) => ({
                     success: true,
                     variant: createdVariant,
@@ -186,6 +208,7 @@ export class VariantInventoryCoordinatorService {
                 );
             }
 
+            emitCatalogAndInventorySync(createdVariant.id);
             // Sin umbral específico: finalizado exitoso
             return of({
               success: true,
@@ -234,6 +257,7 @@ export class VariantInventoryCoordinatorService {
     variant: ProductVariant,
     initialStock: number,
     lowStockThreshold?: number | null,
+    options?: { suppressBus?: boolean },
   ): Observable<VariantInventoryResult> {
     if (!this.tokenService.hasValidToken()) {
       return throwError(() => new Error('Sesión no válida o expirada.'));
@@ -245,11 +269,23 @@ export class VariantInventoryCoordinatorService {
     }
 
     const threshold = lowStockThreshold !== undefined ? lowStockThreshold : null;
+    const emitSync = () => {
+      if (options?.suppressBus) return;
+      const storeId = this.storeService?.currentStore()?.id;
+      if (storeId) {
+        this.invalidationBus?.dispatchCacheInvalidated?.({
+          storeId,
+          module: 'INVENTORY',
+          origin: 'MERCHANT',
+        });
+      }
+    };
 
     return this.inventoryService.updateStock(variant.id, initialStock).pipe(
       switchMap((stockResponse) => {
         if (threshold !== null) {
           return this.inventoryService.updateThreshold(variant.id, threshold).pipe(
+            tap(() => emitSync()),
             map((thresholdResponse) => ({
               success: true,
               variant,
@@ -272,6 +308,7 @@ export class VariantInventoryCoordinatorService {
           );
         }
 
+        emitSync();
         return of({
           success: true,
           variant,

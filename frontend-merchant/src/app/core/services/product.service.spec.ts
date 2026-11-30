@@ -701,4 +701,63 @@ describe('ProductService', () => {
       expect(rolledBack?.[0].priceAmount).toBe(10.0);
     });
   });
+
+  describe('Paginación, Rollback e Invalidación Cruzada', () => {
+    it('debe retroceder a page - 1 al eliminar el último ítem de página > 1', () => {
+      const products = Array.from({ length: 7 }, (_, i) => ({
+        id: `prod-p2-${i}`,
+        storeId: mockStoreId,
+        categoryId: 'cat-1',
+        name: `Producto ${i}`,
+        slug: `prod-p2-${i}`,
+        status: 'ACTIVE' as const,
+        createdAt: '2026-10-01T10:00:00Z',
+        updatedAt: '2026-10-01T10:00:00Z',
+      }));
+      service.products.set(products);
+      service.currentPage.set(2);
+
+      service.deleteProduct(mockStoreId, 'prod-p2-6').subscribe();
+      const delReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/${mockStoreId}/products/prod-p2-6`,
+      );
+      delReq.flush(null);
+
+      // Al quedar vacía la página 2, debe retroceder a page 1
+      expect(service.currentPage()).toBe(1);
+      expect(service.deletingProductIds().has('prod-p2-6')).toBe(false);
+    });
+
+    it('debe revertir updateProduct y limpiar mutatingProductIds ante error HTTP', () => {
+      const original = {
+        id: 'prod-upd-1',
+        storeId: mockStoreId,
+        categoryId: 'cat-1',
+        name: 'Nombre Original',
+        slug: 'nombre-original',
+        status: 'ACTIVE' as const,
+        createdAt: '2026-10-01T10:00:00Z',
+        updatedAt: '2026-10-01T10:00:00Z',
+      };
+      service.products.set([original]);
+
+      service
+        .updateProduct(mockStoreId, 'prod-upd-1', {
+          categoryId: 'cat-1',
+          name: 'Nombre Editado',
+          status: 'ACTIVE',
+        })
+        .subscribe({ error: () => {} });
+
+      expect(service.mutatingProductIds().has('prod-upd-1')).toBe(true);
+
+      const req = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/${mockStoreId}/products/prod-upd-1`,
+      );
+      req.flush({ message: 'Error' }, { status: 500, statusText: 'Server Error' });
+
+      expect(service.products()[0].name).toBe('Nombre Original');
+      expect(service.mutatingProductIds().has('prod-upd-1')).toBe(false);
+    });
+  });
 });

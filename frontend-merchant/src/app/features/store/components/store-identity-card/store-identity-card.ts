@@ -1,4 +1,5 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -21,9 +22,10 @@ import { StoreCategory } from '../../../../core/models/store.models';
 import { isValidImageUrl } from '../../../../core/utils/image.utils';
 
 import { ConfirmModal } from '../../../../shared/components/confirm-modal/confirm-modal';
+import { SkeletonBlockComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
-  imports: [ReactiveFormsModule, NgIcon, ConfirmModal],
+  imports: [ReactiveFormsModule, NgIcon, ConfirmModal, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matBadgeOutline,
@@ -44,9 +46,22 @@ import { ConfirmModal } from '../../../../shared/components/confirm-modal/confir
   styleUrl: './store-identity-card.css',
   templateUrl: './store-identity-card.html',
 })
-export class StoreIdentityCard {
+export class StoreIdentityCard implements OnInit {
   private readonly mediaUploadService = inject(MediaUploadService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  ngOnInit(): void {
+    this.form()
+      .get('logoUrl')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.logoImageError.set(false));
+
+    this.form()
+      .get('bannerUrl')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.bannerImageError.set(false));
+  }
 
   readonly form = input<FormGroup>(new FormGroup({}));
   readonly slug = input<string>('');
