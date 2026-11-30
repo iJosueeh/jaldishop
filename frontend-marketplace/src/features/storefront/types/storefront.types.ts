@@ -135,3 +135,12 @@ export interface MarketplaceProductItem {
   deliveryEnabled: boolean;
   pickupEnabled: boolean;
 }
+
+export interface PublicStorePromo {
+  code: string;
+  discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue: number;
+  minOrderAmount: number | null;
+  maxDiscountAmount: number | null;
+  endsAt: string | null;
+}

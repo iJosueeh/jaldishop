@@ -5,6 +5,7 @@ import {
   ProductReviewsSummary,
   ProductVariantItem,
   PublicStore,
+  PublicStorePromo,
   PublicStoreSettings,
   StoreCategory,
 } from '../types/storefront.types';
@@ -337,5 +338,22 @@ export const storeService = {
     );
 
     return productsPerStore.flat();
+  },
+
+  async getPublicStorePromos(slug: string): Promise<PublicStorePromo[]> {
+    if (!slug?.trim()) return [];
+    try {
+      const promos = await apiClient<PublicStorePromo[]>(
+        `/public/stores/${encodeURIComponent(slug.trim())}/promo-codes`,
+        {
+          timeoutMs: 6000,
+          revalidate: 60,
+          tags: [`store-promos-${slug}`],
+        }
+      );
+      return Array.isArray(promos) ? promos : [];
+    } catch {
+      return [];
+    }
   },
 };

@@ -6,6 +6,7 @@ import { MessageCircle } from 'lucide-react';
 import { storeService } from '@/features/storefront/services/storeService';
 import { getMaintenanceNotice } from '@/core/api/apiClient';
 import { StorefrontHero } from '@/features/storefront/components/StorefrontHero';
+import { StorePromoStrip } from '@/features/storefront/components/StorePromoStrip';
 import { CatalogContainer } from '@/features/storefront/components/CatalogContainer';
 import { StoreLocationMap } from '@/features/storefront/components/map';
 import { Container } from '@/shared/components/ui/Container';
@@ -128,10 +129,11 @@ export default async function StorefrontPage({ params }: StorefrontPageProps) {
     );
   }
 
-  // Cargar productos activos y settings públicos de la tienda en paralelo
-  const [products, storeSettings] = await Promise.all([
+  // Cargar productos activos, settings públicos y cupones públicos de la tienda en paralelo
+  const [products, storeSettings, publicPromos] = await Promise.all([
     storeService.getStoreProducts(store.id),
     storeService.getPublicStoreSettings(store.id),
+    storeService.getPublicStorePromos(store.slug),
   ]);
   const contactNumber = store.whatsappNumber || store.phone;
   const whatsappUrl = contactNumber?.replace(/\D/g, '') ? `https://wa.me/${contactNumber.replace(/\D/g, '')}` : null;
@@ -140,6 +142,9 @@ export default async function StorefrontPage({ params }: StorefrontPageProps) {
     <div className="flex flex-col min-h-screen bg-[#fcfbfa]">
       {/* Store Header / Hero Modular */}
       <StorefrontHero store={store} />
+
+      {/* Cupones públicos activos de la tienda */}
+      <StorePromoStrip storeId={store.id} storeSlug={store.slug} promos={publicPromos} />
 
       {/* Main Full-Width Responsive Container */}
       <Container size="full" className="flex-1 py-6 sm:py-8 px-4 sm:px-6 lg:px-10 xl:px-12 space-y-8">

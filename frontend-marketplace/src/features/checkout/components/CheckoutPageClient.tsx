@@ -127,6 +127,7 @@ export function CheckoutPageClient() {
   const [promoError, setPromoError] = useState<string | null>(null);
   const [isValidatingPromo, setIsValidatingPromo] = useState(false);
   const validatedSubtotalRef = useRef<number | null>(null);
+  const autoAppliedPromoRef = useRef<string | null>(null);
   const restoredDraftStoreRef = useRef<string | null>(null);
   const draftSlotIdRef = useRef<string | null>(null);
   const [hasAutofilledFromAccount, setHasAutofilledFromAccount] = useState(false);
@@ -307,6 +308,51 @@ export function CheckoutPageClient() {
       }
     } catch { /* Storage is optional */ }
   }, [store?.id, store?.deliveryEnabled, store?.pickupEnabled, subtotal]);
+
+  // Auto-aplicar cupón proveniente de /tienda/[slug] (?promo=...) o sessionStorage
+  useEffect(() => {
+    if (!store?.id || subtotal <= 0 || appliedPromo) return;
+    const queryPromo = searchParams.get('promo')?.trim().toUpperCase();
+    let storedPromo = '';
+    try {
+      storedPromo = sessionStorage.getItem(`jaldishop_pending_promo_${store.id}`)?.trim().toUpperCase() || '';
+    } catch {
+      /* Storage is optional */
+    }
+    const candidate = queryPromo || storedPromo;
+    if (!candidate) return;
+
+    const attemptKey = `${store.id}:${candidate}`;
+    if (autoAppliedPromoRef.current === attemptKey) return;
+    autoAppliedPromoRef.current = attemptKey;
+
+    setDiscountCode(candidate);
+    setIsValidatingPromo(true);
+    setPromoError(null);
+
+    checkoutService
+      .validatePromoCode({ storeId: store.id, code: candidate, subtotal })
+      .then((res) => {
+        if (res.valid && res.code) {
+          setAppliedPromo({ code: res.code, discountAmount: Number(res.discountAmount || 0) });
+          validatedSubtotalRef.current = subtotal;
+          setDiscountCode(res.code);
+          setCheckoutResponse(null);
+          clearStoredReservation();
+          try {
+            sessionStorage.removeItem(`jaldishop_pending_promo_${store.id}`);
+          } catch { /* Storage is optional */ }
+        } else {
+          setPromoError(res.message || 'El código promocional no aplica a este pedido.');
+        }
+      })
+      .catch(() => {
+        setPromoError('No pudimos validar el cupón en este momento.');
+      })
+      .finally(() => {
+        setIsValidatingPromo(false);
+      });
+  }, [store?.id, subtotal, appliedPromo, searchParams, clearStoredReservation]);
 
   // Persistir borrador de checkout por tienda
   useEffect(() => {
