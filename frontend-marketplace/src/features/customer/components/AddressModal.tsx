@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { CustomerAddress, LocationSource } from '../types/customer.types';
 import {
   getDepartments,
@@ -9,7 +10,7 @@ import {
 } from '@/shared/utils/ubigeo';
 import { matchUbigeoFromGeocoding, UbigeoMatch } from '@/shared/utils/ubigeoMatch';
 import { geocodingService } from '@/shared/services/geocodingService';
-import { AddressMapPicker, SelectedMapLocation } from '@/shared/components/map/AddressMapPicker';
+import type { SelectedMapLocation } from '@/shared/components/map/AddressMapPicker';
 import { Button } from '@/shared/components/ui/Button';
 import { PeruPhoneInput } from '@/shared/components/ui/PeruPhoneInput';
 import {
@@ -18,6 +19,22 @@ import {
 } from '@/features/auth/utils/validation';
 import { X, MapPin } from 'lucide-react';
 import { notify, notifyKeys } from '@/shared/utils/notify';
+import { extractMarketplaceError } from '@/core/api/apiClient';
+
+const AddressMapPicker = dynamic(
+  () => import('@/shared/components/map/AddressMapPicker').then((m) => m.AddressMapPicker),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Cargando mapa interactivo"
+        className="skeleton-shimmer h-[220px] w-full rounded-xl border border-retail-border"
+      />
+    ),
+  }
+);
 
 interface AddressModalProps {
   isOpen: boolean;
@@ -71,6 +88,7 @@ export function AddressModal({
   const [isDefault, setIsDefault] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
   const streetAutoFilledRef = useRef(false);
 
   // Cascading options
@@ -118,8 +136,20 @@ export function AddressModal({
       setSuggestedUbigeo(null);
       streetAutoFilledRef.current = false;
       setErrors({});
+      setServerError(null);
     }
   }, [isOpen, addressToEdit, isFirstAddress]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSaving) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSaving, onClose]);
 
   if (!isOpen) return null;
 
@@ -159,8 +189,8 @@ export function AddressModal({
       errs.recipientName = 'Ingresa el nombre de la persona que recibirá el pedido.';
     } else if (recipientName.trim().length < 3) {
       errs.recipientName = 'El nombre debe tener al menos 3 caracteres.';
-    } else if (recipientName.trim().length > 100) {
-      errs.recipientName = 'El nombre no debe exceder 100 caracteres.';
+    } else if (recipientName.trim().length > 200) {
+      errs.recipientName = 'El nombre no debe exceder 200 caracteres.';
     }
 
     const phoneErr = validateLocalPeruPhone(recipientPhone, true);
@@ -186,12 +216,45 @@ export function AddressModal({
       errs.addressLine = 'La dirección no debe exceder 255 caracteres.';
     }
 
-    if (reference.trim().length > 255) {
-      errs.reference = 'La referencia no debe exceder 255 caracteres.';
+    if (reference.trim().length > 300) {
+      errs.reference = 'La referencia no debe exceder 300 caracteres.';
+    }
+
+    if ((latitude == null) !== (longitude == null)) {
+      errs.coordinates = 'Latitud y longitud deben enviarse juntas.';
     }
 
     setErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  const validateSingleField = (field: 'alias' | 'recipientName' | 'recipientPhone' | 'addressLine' | 'reference') => {
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (field === 'alias') {
+        if (!alias.trim()) next.alias = 'Ingresa un alias para identificar tu dirección (ej. Casa, Oficina).';
+        else if (alias.trim().length > 50) next.alias = 'El alias no debe exceder 50 caracteres.';
+        else delete next.alias;
+      } else if (field === 'recipientName') {
+        if (!recipientName.trim()) next.recipientName = 'Ingresa el nombre de la persona que recibirá el pedido.';
+        else if (recipientName.trim().length < 3) next.recipientName = 'El nombre debe tener al menos 3 caracteres.';
+        else if (recipientName.trim().length > 200) next.recipientName = 'El nombre no debe exceder 200 caracteres.';
+        else delete next.recipientName;
+      } else if (field === 'recipientPhone') {
+        const phoneErr = validateLocalPeruPhone(recipientPhone, true);
+        if (phoneErr) next.recipientPhone = phoneErr;
+        else delete next.recipientPhone;
+      } else if (field === 'addressLine') {
+        if (!addressLine.trim()) next.addressLine = 'Ingresa la calle, avenida, número y departamento o interior.';
+        else if (addressLine.trim().length < 5) next.addressLine = 'La dirección debe tener al menos 5 caracteres.';
+        else if (addressLine.trim().length > 255) next.addressLine = 'La dirección no debe exceder 255 caracteres.';
+        else delete next.addressLine;
+      } else if (field === 'reference') {
+        if (reference.trim().length > 300) next.reference = 'La referencia no debe exceder 300 caracteres.';
+        else delete next.reference;
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -239,6 +302,7 @@ export function AddressModal({
     }
 
     try {
+      setServerError(null);
       await onSubmit({
         alias: alias.trim(),
         recipientName: recipientName.trim(),
@@ -257,8 +321,15 @@ export function AddressModal({
         isDefault: isFirstAddress ? true : isDefault,
       });
       onClose();
-    } catch {
-      // Error handling is handled in the parent/hook toast
+    } catch (err: unknown) {
+      const { message, fieldErrors } = extractMarketplaceError(
+        err,
+        'No se pudo guardar la dirección. Revisa los datos e inténtalo de nuevo.'
+      );
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...fieldErrors }));
+      }
+      setServerError(message);
     }
   };
 
@@ -348,7 +419,16 @@ export function AddressModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+          {serverError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium"
+            >
+              {serverError}
+            </div>
+          )}
+
           {/* Alias y Teléfono */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -359,13 +439,20 @@ export function AddressModal({
                 id="address-alias"
                 type="text"
                 value={alias}
-                onChange={(e) => setAlias(e.target.value)}
+                onChange={(e) => {
+                  setAlias(e.target.value);
+                  if (errors.alias) setErrors((prev) => ({ ...prev, alias: '' }));
+                  if (serverError) setServerError(null);
+                }}
+                onBlur={() => validateSingleField('alias')}
+                aria-invalid={Boolean(errors.alias)}
+                aria-describedby={errors.alias ? 'address-alias-error' : undefined}
                 placeholder="Ej. Casa, Trabajo, Mamá"
-                className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
+                className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
                 maxLength={50}
               />
               {errors.alias && (
-                <p className="text-xs text-rose-600 mt-1 font-medium">{errors.alias}</p>
+                <p id="address-alias-error" role="alert" className="text-xs text-rose-600 mt-1 font-medium">{errors.alias}</p>
               )}
             </div>
 
@@ -380,11 +467,14 @@ export function AddressModal({
                   setRecipientPhone(localPhone);
                   if (errors.recipientPhone) {
                     setErrors((prev) => {
-                      const { recipientPhone: _, ...rest } = prev;
+                      const rest = { ...prev };
+                      delete rest.recipientPhone;
                       return rest;
                     });
                   }
+                  if (serverError) setServerError(null);
                 }}
+                onBlur={() => validateSingleField('recipientPhone')}
                 error={errors.recipientPhone}
                 required
               />
@@ -401,13 +491,20 @@ export function AddressModal({
               type="text"
               autoComplete="name"
               value={recipientName}
-              onChange={(e) => setRecipientName(e.target.value)}
+              onChange={(e) => {
+                setRecipientName(e.target.value);
+                if (errors.recipientName) setErrors((prev) => ({ ...prev, recipientName: '' }));
+                if (serverError) setServerError(null);
+              }}
+              onBlur={() => validateSingleField('recipientName')}
+              aria-invalid={Boolean(errors.recipientName)}
+              aria-describedby={errors.recipientName ? 'address-recipient-error' : undefined}
               placeholder="Nombre y apellido completo"
-              className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
-              maxLength={100}
+              className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
+              maxLength={200}
             />
             {errors.recipientName && (
-              <p className="text-xs text-rose-600 mt-1 font-medium">{errors.recipientName}</p>
+              <p id="address-recipient-error" role="alert" className="text-xs text-rose-600 mt-1 font-medium">{errors.recipientName}</p>
             )}
           </div>
 
@@ -453,7 +550,8 @@ export function AddressModal({
                   id="select-department"
                   value={department}
                   onChange={(e) => handleDepartmentChange(e.target.value)}
-                  className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-xs text-stone-900 outline-none transition-all"
+                  aria-invalid={Boolean(errors.department)}
+                  className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-base sm:text-xs text-stone-900 outline-none transition-all"
                 >
                   <option value="">Selecciona...</option>
                   {departments.map((d) => (
@@ -463,7 +561,7 @@ export function AddressModal({
                   ))}
                 </select>
                 {errors.department && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.department}</p>
+                  <p role="alert" className="text-[11px] text-rose-600 mt-1 font-medium">{errors.department}</p>
                 )}
               </div>
 
@@ -477,7 +575,8 @@ export function AddressModal({
                   value={province}
                   onChange={(e) => handleProvinceChange(e.target.value)}
                   disabled={!department}
-                  className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-xs text-stone-900 outline-none transition-all disabled:opacity-50 disabled:bg-stone-100"
+                  aria-invalid={Boolean(errors.province)}
+                  className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-base sm:text-xs text-stone-900 outline-none transition-all disabled:opacity-50 disabled:bg-stone-100"
                 >
                   <option value="">Selecciona...</option>
                   {provinces.map((p) => (
@@ -487,7 +586,7 @@ export function AddressModal({
                   ))}
                 </select>
                 {errors.province && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.province}</p>
+                  <p role="alert" className="text-[11px] text-rose-600 mt-1 font-medium">{errors.province}</p>
                 )}
               </div>
 
@@ -501,7 +600,8 @@ export function AddressModal({
                   value={district}
                   onChange={(e) => handleDistrictChange(e.target.value)}
                   disabled={!province}
-                  className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-xs text-stone-900 outline-none transition-all disabled:opacity-50 disabled:bg-stone-100"
+                  aria-invalid={Boolean(errors.district)}
+                  className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-2.5 py-2 text-base sm:text-xs text-stone-900 outline-none transition-all disabled:opacity-50 disabled:bg-stone-100"
                 >
                   <option value="">Selecciona...</option>
                   {districts.map((di) => (
@@ -511,7 +611,7 @@ export function AddressModal({
                   ))}
                 </select>
                 {errors.district && (
-                  <p className="text-[11px] text-rose-600 mt-1 font-medium">{errors.district}</p>
+                  <p role="alert" className="text-[11px] text-rose-600 mt-1 font-medium">{errors.district}</p>
                 )}
               </div>
             </div>
@@ -536,13 +636,18 @@ export function AddressModal({
               onChange={(e) => {
                 streetAutoFilledRef.current = false;
                 setAddressLine(e.target.value);
+                if (errors.addressLine) setErrors((prev) => ({ ...prev, addressLine: '' }));
+                if (serverError) setServerError(null);
               }}
+              onBlur={() => validateSingleField('addressLine')}
+              aria-invalid={Boolean(errors.addressLine)}
+              aria-describedby={errors.addressLine ? 'address-line-error' : undefined}
               placeholder="Ej. Av. Larco 1234, Dpto. 402, Urb. San Antonio"
-              className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
+              className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
               maxLength={255}
             />
             {errors.addressLine && (
-              <p className="text-xs text-rose-600 mt-1 font-medium">{errors.addressLine}</p>
+              <p id="address-line-error" role="alert" className="text-xs text-rose-600 mt-1 font-medium">{errors.addressLine}</p>
             )}
           </div>
 
@@ -555,13 +660,20 @@ export function AddressModal({
               id="address-reference"
               type="text"
               value={reference}
-              onChange={(e) => setReference(e.target.value)}
+              onChange={(e) => {
+                setReference(e.target.value);
+                if (errors.reference) setErrors((prev) => ({ ...prev, reference: '' }));
+                if (serverError) setServerError(null);
+              }}
+              onBlur={() => validateSingleField('reference')}
+              aria-invalid={Boolean(errors.reference)}
+              aria-describedby={errors.reference ? 'address-reference-error' : undefined}
               placeholder="Ej. Portón verde, frente al parque, timbre 4B"
-              className="w-full bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
-              maxLength={255}
+              className="w-full min-h-[44px] bg-white border border-stone-200 focus:border-[#005141] focus:ring-2 focus:ring-[#005141]/10 rounded-xl px-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder-stone-400 outline-none transition-all"
+              maxLength={300}
             />
             {errors.reference && (
-              <p className="text-xs text-rose-600 mt-1 font-medium">{errors.reference}</p>
+              <p id="address-reference-error" role="alert" className="text-xs text-rose-600 mt-1 font-medium">{errors.reference}</p>
             )}
           </div>
 

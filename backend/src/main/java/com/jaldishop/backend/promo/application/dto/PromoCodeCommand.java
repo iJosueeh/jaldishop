@@ -16,6 +16,7 @@ public record PromoCodeCommand(
         Instant endsAt,
         boolean active,
         boolean showInBanner,
+        boolean showInStorefront,
         String bannerText
 ) {
 }

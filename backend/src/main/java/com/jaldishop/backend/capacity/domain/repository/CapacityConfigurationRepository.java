@@ -14,6 +14,9 @@ public interface CapacityConfigurationRepository {
     List<CapacityConfiguration> findByStoreId(UUID storeId);
     boolean existsOverlappingByStoreIdAndDayOfWeek(
             UUID storeId, int dayOfWeek, LocalTime startTime, LocalTime endTime, UUID excludeId);
+    void acquireDayLock(UUID storeId, int dayOfWeek);
+    Optional<CapacityConfiguration> findFirstOverlappingActive(
+            UUID storeId, int dayOfWeek, LocalTime startTime, LocalTime endTime, UUID excludeId);
     CapacityConfiguration save(CapacityConfiguration config);
     boolean hasActiveOrCommittedReservations(UUID storeId, int dayOfWeek, LocalTime startTime, LocalTime endTime);
     void deleteByIdAndStoreId(UUID id, UUID storeId);

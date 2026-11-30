@@ -60,6 +60,29 @@
   --color-amber-honey: #feae2c;
   --color-amber-light: #fef3c7;
   --color-amber-subtle: #fffbeb;
+
+  /* Warm Modern Retail (Mi JaldiShop Workspace — alineado con frontend-merchant) */
+  --color-retail-surface: #faf7f2;
+  --color-retail-card: #ffffff;
+  --color-retail-muted: #f7f3ec;
+  --color-retail-subtle: #f0eae0;
+  --color-retail-border: #e7e0d6;
+  --color-retail-ink: #1c1917;
+  --color-retail-ink-muted: #57534e;
+  --color-retail-ink-subtle: #78716c;
+  --color-retail-primary: #005141;
+  --color-retail-primary-hover: #003d31;
+  --color-retail-primary-fixed: #ccfbf1;
+  --color-retail-primary-fixed-dim: #99f6e4;
+  --color-retail-accent: #ea580c;
+
+  /* Midnight Studio (Sidebar de Mi JaldiShop — alineado con frontend-merchant) */
+  --color-sidebar: #0a0a09;
+  --color-sidebar-surface: #141413;
+  --color-sidebar-surface-elevated: #1c1917;
+  --color-sidebar-border: rgba(255, 255, 255, 0.1);
+  --color-sidebar-foreground: #ffffff;
+  --color-sidebar-muted: #d6d3d1;
 }
 
 :root {
@@ -146,11 +169,74 @@ body {
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
+/* Warm Modern Retail Skeleton Shimmer & Delayed Reveal (alineado con frontend-merchant) */
+@keyframes skeletonShimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes skeletonDelayedReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.skeleton-container {
+  contain: layout style paint;
+  animation: skeletonDelayedReveal 140ms ease-out 120ms both;
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #ebe3d5;
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: skeletonShimmer 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-sonner-toaster],
   [data-sonner-toast] {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
     transform: none !important;
+  }
+
+  .skeleton-container {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .skeleton-shimmer::after {
+    animation: none !important;
+  }
+
+  .mi-jaldishop-shell *,
+  .mi-jaldishop-shell *::before,
+  .mi-jaldishop-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

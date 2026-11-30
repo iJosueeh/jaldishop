@@ -102,6 +102,7 @@ export class PromoCodesManager {
   readonly formEndsAt = signal<string>('');
   readonly formActive = signal<boolean>(true);
   readonly formShowInBanner = signal<boolean>(false);
+  readonly formShowInStorefront = signal<boolean>(false);
   readonly formBannerText = signal<string>('');
 
   readonly isAdmin = computed(() => this.mode() === 'ADMIN');
@@ -215,6 +216,7 @@ export class PromoCodesManager {
     this.formEndsAt.set('');
     this.formActive.set(true);
     this.formShowInBanner.set(false);
+    this.formShowInStorefront.set(false);
     this.formBannerText.set('');
     this.formError.set(null);
     this.isModalClosing.set(false);
@@ -234,6 +236,7 @@ export class PromoCodesManager {
     this.formEndsAt.set(this.toLocalInput(promo.endsAt));
     this.formActive.set(promo.active);
     this.formShowInBanner.set(promo.showInBanner);
+    this.formShowInStorefront.set(promo.showInStorefront);
     this.formBannerText.set(promo.bannerText ?? '');
     this.formError.set(null);
     this.isModalClosing.set(false);
@@ -312,6 +315,7 @@ export class PromoCodesManager {
     }
 
     const showInBanner = this.isAdmin() ? this.formShowInBanner() : false;
+    const showInStorefront = !this.isAdmin() ? this.formShowInStorefront() : false;
     const bannerText = this.isAdmin() && this.formBannerText().trim() ? this.formBannerText().trim() : null;
     if (showInBanner && !bannerText) {
       this.formError.set('Ingresa el texto que se mostrará en el banner del marketplace.');
@@ -329,6 +333,7 @@ export class PromoCodesManager {
       endsAt,
       active: this.formActive(),
       showInBanner,
+      showInStorefront,
       bannerText,
     };
 

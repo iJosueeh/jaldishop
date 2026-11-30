@@ -15,7 +15,7 @@ export function useCustomerAnalytics(params: AnalyticsDateRangeParams = {}) {
 
   const query = useQuery({
     queryKey: [...CUSTOMER_ANALYTICS_QUERY_KEY, params.from ?? '', params.to ?? ''],
-    queryFn: () => customerAnalyticsService.getSummary(params),
+    queryFn: ({ signal }) => customerAnalyticsService.getSummary(params, signal),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
     retry: 1,

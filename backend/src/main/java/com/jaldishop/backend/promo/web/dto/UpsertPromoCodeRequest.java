@@ -32,6 +32,7 @@ public record UpsertPromoCodeRequest(
         Instant endsAt,
         Boolean active,
         Boolean showInBanner,
+        Boolean showInStorefront,
 
         @Size(max = 240, message = "El texto del banner no debe superar 240 caracteres")
         String bannerText
@@ -48,6 +49,7 @@ public record UpsertPromoCodeRequest(
                 endsAt,
                 active != null ? active : true,
                 showInBanner != null && showInBanner,
+                showInStorefront != null && showInStorefront,
                 bannerText
         );
     }

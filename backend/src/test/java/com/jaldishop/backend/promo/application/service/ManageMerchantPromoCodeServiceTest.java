@@ -51,6 +51,7 @@ class ManageMerchantPromoCodeServiceTest {
                 null,
                 true,
                 true, // comerciante intenta activar banner global
+                true, // comerciante activa visibilidad en su storefront
                 "Hack banner"
         );
 
@@ -60,6 +61,7 @@ class ManageMerchantPromoCodeServiceTest {
         assertThat(response.fundingSource()).isEqualTo(PromoFundingSource.MERCHANT);
         assertThat(response.storeId()).isEqualTo(storeId);
         assertThat(response.showInBanner()).isFalse();
+        assertThat(response.showInStorefront()).isTrue();
         assertThat(response.bannerText()).isNull();
         assertThat(response.code()).isEqualTo("CAFE15");
     }
@@ -74,7 +76,7 @@ class ManageMerchantPromoCodeServiceTest {
         PromoCode existing = new PromoCode(
                 promoId, "STORE10", PromoScope.STORE, PromoFundingSource.MERCHANT, ownerStore,
                 DiscountType.FIXED_AMOUNT, new BigDecimal("10.00"), null, null, null, 0,
-                null, null, true, false, null, NOW, NOW
+                null, null, true, false, false, null, NOW, NOW
         );
         when(repository.findById(promoId)).thenReturn(Optional.of(existing));
 

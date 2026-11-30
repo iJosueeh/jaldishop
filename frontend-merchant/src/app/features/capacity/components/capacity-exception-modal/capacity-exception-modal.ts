@@ -1,4 +1,5 @@
-import { Component, effect, inject, input, signal, output } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal, output } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -13,6 +14,7 @@ import {
   UpdateCapacityExceptionRequest,
 } from '../../../../core/models/capacity.models';
 import { TimeRangePicker } from '../../../../shared/components/time-range-picker/time-range-picker';
+import { findOverlappingException, formatTimeRange } from '../../utils/capacity-overlap.utils';
 
 @Component({
   imports: [ReactiveFormsModule, NgIcon, TimeRangePicker],
@@ -30,14 +32,18 @@ import { TimeRangePicker } from '../../../../shared/components/time-range-picker
 })
 export class CapacityExceptionModal {
   private readonly fb = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isOpen = input<boolean>(false);
   readonly isSubmitting = input<boolean>(false);
   readonly exceptionToEdit = input<CapacityException | null>(null);
+  readonly existingExceptions = input<CapacityException[]>([]);
+  readonly serverError = input<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly isClosing = signal<boolean>(false);
 
   readonly closeModal = output<void>();
+  readonly clearServerError = output<void>();
   readonly saveException = output<{
     request: CreateCapacityExceptionRequest | UpdateCapacityExceptionRequest;
     id?: string;
@@ -54,7 +60,50 @@ export class CapacityExceptionModal {
     reason: [''],
   });
 
+  private readonly formValue = toSignal(this.form.valueChanges, {
+    initialValue: this.form.value,
+  });
+
+  readonly overlapError = computed<string | null>(() => {
+    const val = this.formValue();
+    const serviceDate = val?.serviceDate as string | null;
+    if (!serviceDate) {
+      return null;
+    }
+    const isAllDay = Boolean(val?.isAllDay);
+    const startTime = isAllDay ? null : ((val?.startTime as string | null) ?? null);
+    const endTime = isAllDay ? null : ((val?.endTime as string | null) ?? null);
+    if (!isAllDay && (!startTime || !endTime || startTime >= endTime)) {
+      return null;
+    }
+    const conflict = findOverlappingException(
+      { serviceDate, startTime, endTime },
+      this.existingExceptions(),
+      this.exceptionToEdit()?.id,
+    );
+    if (!conflict) {
+      return null;
+    }
+    if (!conflict.startTime && !conflict.endTime) {
+      return conflict.exceptionCapacity === 0
+        ? 'Ya existe un cierre de día completo activo para esta fecha.'
+        : 'Ya existe una excepción de todo el día activa para esta fecha.';
+    }
+    return `Esta excepción se cruza con otra activa existente (${formatTimeRange(conflict.startTime, conflict.endTime)}).`;
+  });
+
+  readonly displayedError = computed<string | null>(
+    () => this.errorMessage() || this.overlapError() || this.serverError(),
+  );
+
   constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.errorMessage.set(null);
+      if (this.serverError()) {
+        this.clearServerError.emit();
+      }
+    });
+
     effect(() => {
       const exc = this.exceptionToEdit();
       if (exc) {
@@ -101,6 +150,10 @@ export class CapacityExceptionModal {
 
     if (!isAllDay && startTime >= endTime) {
       this.errorMessage.set('La hora de inicio debe ser menor que la hora de fin.');
+      return;
+    }
+
+    if (this.overlapError()) {
       return;
     }
 

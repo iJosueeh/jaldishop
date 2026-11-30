@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { customerProfileService } from '../services/customerProfileService';
-import { UpdateProfilePayload } from '../types/customer.types';
+import { RequestEmailChangePayload, UpdateProfilePayload, UserProfile } from '../types/customer.types';
 
 export const CUSTOMER_PROFILE_QUERY_KEY = ['customer-profile'];
 
@@ -24,6 +24,42 @@ export function useUpdateCustomerProfile() {
     mutationFn: (data: UpdateProfilePayload) => customerProfileService.updateProfile(data),
     onSuccess: (updatedProfile) => {
       queryClient.setQueryData(CUSTOMER_PROFILE_QUERY_KEY, updatedProfile);
+    },
+  });
+}
+
+export function useRequestEmailChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: RequestEmailChangePayload) => customerProfileService.requestEmailChange(data),
+    onSuccess: ({ pendingEmail }) => {
+      queryClient.setQueryData<UserProfile | undefined>(CUSTOMER_PROFILE_QUERY_KEY, (prev) =>
+        prev ? { ...prev, pendingEmail } : prev
+      );
+    },
+  });
+}
+
+export function useResendEmailChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => customerProfileService.resendEmailChange(),
+    onSuccess: ({ pendingEmail }) => {
+      queryClient.setQueryData<UserProfile | undefined>(CUSTOMER_PROFILE_QUERY_KEY, (prev) =>
+        prev ? { ...prev, pendingEmail } : prev
+      );
+    },
+  });
+}
+
+export function useCancelEmailChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => customerProfileService.cancelEmailChange(),
+    onSuccess: () => {
+      queryClient.setQueryData<UserProfile | undefined>(CUSTOMER_PROFILE_QUERY_KEY, (prev) =>
+        prev ? { ...prev, pendingEmail: null } : prev
+      );
     },
   });
 }

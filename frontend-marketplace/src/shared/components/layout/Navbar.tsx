@@ -98,8 +98,9 @@ export function Navbar() {
     };
   }, [isMobileMenuOpen]);
 
-  // En las pantallas de autenticación (/login, /registro), no renderizar la barra superior fixed para evitar sobreposiciones
-  if (pathname === '/login' || pathname === '/registro') {
+  // En las pantallas de autenticación (/login, /registro) y en el área privada (/mi-jaldishop),
+  // no renderizar la barra superior pública para evitar sobreposiciones con sus propios shells.
+  if (pathname === '/login' || pathname === '/registro' || pathname?.startsWith('/mi-jaldishop')) {
     return null;
   }
 

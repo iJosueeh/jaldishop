@@ -53,10 +53,12 @@ export class Capacity implements OnInit {
   readonly isModalOpen = signal<boolean>(false);
   readonly isSubmitting = signal<boolean>(false);
   readonly selectedSlotToEdit = signal<CapacityConfiguration | null>(null);
+  readonly slotModalServerError = signal<string | null>(null);
 
   readonly isExceptionModalOpen = signal<boolean>(false);
   readonly isSubmittingException = signal<boolean>(false);
   readonly selectedExceptionToEdit = signal<CapacityException | null>(null);
+  readonly exceptionModalServerError = signal<string | null>(null);
 
   // Señales de Configuración Semanal
   readonly isLoading = computed(
@@ -134,11 +136,13 @@ export class Capacity implements OnInit {
 
   // Métodos de Modal Semanal
   openCreateModal(): void {
+    this.slotModalServerError.set(null);
     this.selectedSlotToEdit.set(null);
     this.isModalOpen.set(true);
   }
 
   openEditModal(slot: CapacityConfiguration): void {
+    this.slotModalServerError.set(null);
     this.selectedSlotToEdit.set(slot);
     this.isModalOpen.set(true);
   }
@@ -146,10 +150,12 @@ export class Capacity implements OnInit {
   closeModal(): void {
     this.isModalOpen.set(false);
     this.selectedSlotToEdit.set(null);
+    this.slotModalServerError.set(null);
   }
 
   onSaveSlot(event: { request: CreateCapacityConfigRequest; id?: string }): void {
     this.isSubmitting.set(true);
+    this.slotModalServerError.set(null);
     const action$ = event.id
       ? this.capacityService.updateConfiguration(event.id, event.request)
       : this.capacityService.createConfiguration(event.request);
@@ -158,7 +164,7 @@ export class Capacity implements OnInit {
       ? '¡Franja de capacidad actualizada con éxito!'
       : '¡Franja de capacidad creada con éxito!';
 
-    action$.subscribe({
+    action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.isSubmitting.set(false);
         this.closeModal();
@@ -166,8 +172,12 @@ export class Capacity implements OnInit {
       },
       error: (err) => {
         this.isSubmitting.set(false);
+        const normalized = this.errorHandler.normalize(err);
+        if (normalized.status === 409) {
+          this.slotModalServerError.set(normalized.message);
+        }
         this.toastService.error(
-          err?.error?.message ||
+          normalized.message ||
             'Error al guardar la configuración. Verifica que no se solape con otra franja.',
         );
       },
@@ -185,20 +195,24 @@ export class Capacity implements OnInit {
 
     action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.toastService.success(message),
-      error: (err) =>
+      error: (err) => {
+        const normalized = this.errorHandler.normalize(err);
         this.toastService.error(
-          err?.error?.message || 'Error al cambiar estado de la franja horaria.',
-        ),
+          normalized.message || 'Error al cambiar estado de la franja horaria.',
+        );
+      },
     });
   }
 
   // Métodos de Excepciones
   openCreateExceptionModal(): void {
+    this.exceptionModalServerError.set(null);
     this.selectedExceptionToEdit.set(null);
     this.isExceptionModalOpen.set(true);
   }
 
   openEditExceptionModal(exc: CapacityException): void {
+    this.exceptionModalServerError.set(null);
     this.selectedExceptionToEdit.set(exc);
     this.isExceptionModalOpen.set(true);
   }
@@ -206,10 +220,12 @@ export class Capacity implements OnInit {
   closeExceptionModal(): void {
     this.isExceptionModalOpen.set(false);
     this.selectedExceptionToEdit.set(null);
+    this.exceptionModalServerError.set(null);
   }
 
   onSaveException(event: { request: CreateCapacityExceptionRequest; id?: string }): void {
     this.isSubmittingException.set(true);
+    this.exceptionModalServerError.set(null);
     const action$ = event.id
       ? this.capacityService.updateException(event.id, event.request)
       : this.capacityService.createException(event.request);
@@ -218,7 +234,7 @@ export class Capacity implements OnInit {
       ? '¡Fecha especial / excepción actualizada con éxito!'
       : '¡Fecha especial / excepción creada con éxito!';
 
-    action$.subscribe({
+    action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.isSubmittingException.set(false);
         this.closeExceptionModal();
@@ -226,8 +242,12 @@ export class Capacity implements OnInit {
       },
       error: (err) => {
         this.isSubmittingException.set(false);
+        const normalized = this.errorHandler.normalize(err);
+        if (normalized.status === 409) {
+          this.exceptionModalServerError.set(normalized.message);
+        }
         this.toastService.error(
-          err?.error?.message || 'Error al guardar la excepción de capacidad.',
+          normalized.message || 'Error al guardar la excepción de capacidad.',
         );
       },
     });
@@ -244,8 +264,10 @@ export class Capacity implements OnInit {
 
     action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => this.toastService.success(message),
-      error: (err) =>
-        this.toastService.error(err?.error?.message || 'Error al cambiar estado de la excepción.'),
+      error: (err) => {
+        const normalized = this.errorHandler.normalize(err);
+        this.toastService.error(normalized.message || 'Error al cambiar estado de la excepción.');
+      },
     });
   }
 

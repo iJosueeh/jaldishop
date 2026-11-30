@@ -27,6 +27,7 @@ describe('PromoCodeService', () => {
     endsAt: null,
     active: true,
     showInBanner: false,
+    showInStorefront: false,
     bannerText: null,
     createdAt: '2026-10-01T10:00:00Z',
     updatedAt: '2026-10-01T10:00:00Z',

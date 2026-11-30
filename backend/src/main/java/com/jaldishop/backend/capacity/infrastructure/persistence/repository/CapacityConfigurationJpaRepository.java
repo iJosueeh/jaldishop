@@ -23,16 +23,43 @@ public interface CapacityConfigurationJpaRepository extends JpaRepository<Capaci
     @Query("SELECT c FROM CapacityConfigurationEntity c WHERE c.id = :id")
     Optional<CapacityConfigurationEntity> findByIdForUpdate(@Param("id") UUID id);
 
-    @Query("""
-            SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END
-            FROM CapacityConfigurationEntity c
-            WHERE c.storeId = :storeId
-              AND c.dayOfWeek = :dayOfWeek
-              AND c.startTime IS NOT NULL
-              AND c.endTime IS NOT NULL
-              AND (:excludeId IS NULL OR c.id <> :excludeId)
-              AND (c.startTime < :endTime AND c.endTime > :startTime)
-            """)
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(:storeKey), hashtext(:scopeKey))) AS lock_acquired", nativeQuery = true)
+    Integer acquireAdvisoryLock(@Param("storeKey") String storeKey, @Param("scopeKey") String scopeKey);
+
+    @Query(value = """
+            SELECT *
+            FROM capacity_configurations
+            WHERE store_id = :storeId
+              AND day_of_week = :dayOfWeek
+              AND status = 'ACTIVE'
+              AND (CAST(:excludeId AS UUID) IS NULL OR id <> CAST(:excludeId AS UUID))
+              AND (
+                  CAST(:startTime AS TIME) IS NULL OR CAST(:endTime AS TIME) IS NULL
+                  OR start_time IS NULL OR end_time IS NULL
+                  OR (start_time < CAST(:endTime AS TIME) AND end_time > CAST(:startTime AS TIME))
+              )
+            ORDER BY start_time ASC NULLS FIRST
+            """, nativeQuery = true)
+    List<CapacityConfigurationEntity> findOverlappingActive(
+            @Param("storeId") UUID storeId,
+            @Param("dayOfWeek") int dayOfWeek,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeId") UUID excludeId);
+
+    @Query(value = """
+            SELECT COUNT(*) > 0
+            FROM capacity_configurations
+            WHERE store_id = :storeId
+              AND day_of_week = :dayOfWeek
+              AND status = 'ACTIVE'
+              AND (CAST(:excludeId AS UUID) IS NULL OR id <> CAST(:excludeId AS UUID))
+              AND (
+                  CAST(:startTime AS TIME) IS NULL OR CAST(:endTime AS TIME) IS NULL
+                  OR start_time IS NULL OR end_time IS NULL
+                  OR (start_time < CAST(:endTime AS TIME) AND end_time > CAST(:startTime AS TIME))
+              )
+            """, nativeQuery = true)
     boolean existsOverlappingByStoreIdAndDayOfWeek(
             @Param("storeId") UUID storeId,
             @Param("dayOfWeek") int dayOfWeek,

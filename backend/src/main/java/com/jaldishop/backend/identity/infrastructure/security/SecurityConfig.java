@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/public-settings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/platform-settings").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/marketplace/active-banner").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/stores/*/promo-codes").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/geocoding/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/checkout/validate-promo").permitAll()
                         .requestMatchers(
@@ -76,6 +77,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/forgot-password",
                                 "/api/v1/auth/reset-password",
                                 "/api/v1/auth/verify-email",
+                                "/api/v1/auth/confirm-email-change",
                                 "/api/v1/auth/resend-verification",
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/register/**",

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -14,12 +14,15 @@ import {
   MapPin,
   ShieldCheck,
   ArrowLeft,
-  Menu,
+  ChevronRight,
   X,
 } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
 import { useUnreadNotificationsCount } from '../hooks/useCustomerNotifications';
 import { useCustomerProfile } from '../hooks/useCustomerProfile';
+import { useCustomerOrdersPaged } from '../hooks/useCustomerOrdersPaged';
+
+type SectionId = 'summary' | 'finance' | 'community' | 'account';
 
 interface NavItem {
   href: string;
@@ -30,29 +33,48 @@ interface NavItem {
 }
 
 interface NavGroup {
+  id: SectionId;
   title: string;
   items: NavItem[];
 }
 
-export function CustomerNav() {
-  const pathname = usePathname();
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+interface CustomerNavProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+const ACTIVE_ORDERS_COUNT_PARAMS = {
+  page: 0,
+  size: 1,
+  tab: 'ACTIVE',
+} as const;
+
+export function CustomerNav({ isOpen = false, onClose }: CustomerNavProps) {
+  const pathname = usePathname() || '/mi-jaldishop';
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [openSections, setOpenSections] = useState<Record<SectionId, boolean>>({
+    summary: true,
+    finance: true,
+    community: true,
+    account: true,
+  });
 
   const { unreadCount } = useUnreadNotificationsCount(true);
   const { data: profile } = useCustomerProfile();
+  const { totalElements: activeOrdersCount } = useCustomerOrdersPaged(ACTIVE_ORDERS_COUNT_PARAMS);
 
   const groups: NavGroup[] = [
     {
-      title: 'Mi Actividad',
+      id: 'summary',
+      title: 'Resumen & Compras',
       items: [
         { href: '/mi-jaldishop', label: 'Inicio', icon: LayoutDashboard, exact: true },
-        { href: '/mi-jaldishop/pedidos', label: 'Mis Pedidos', icon: Package },
-        { href: '/mi-jaldishop/pagos', label: 'Mis Pagos', icon: CreditCard },
-        { href: '/mi-jaldishop/estadisticas', label: 'Mis Estadísticas', icon: BarChart3 },
-        { href: '/mi-jaldishop/favoritos', label: 'Mis Favoritos', icon: Heart },
-        { href: '/mi-jaldishop/resenas', label: 'Mis Reseñas', icon: MessageSquareQuote },
+        {
+          href: '/mi-jaldishop/pedidos',
+          label: 'Mis Pedidos',
+          icon: Package,
+          badgeCount: activeOrdersCount,
+        },
         {
           href: '/mi-jaldishop/notificaciones',
           label: 'Notificaciones',
@@ -62,7 +84,24 @@ export function CustomerNav() {
       ],
     },
     {
-      title: 'Mi Cuenta',
+      id: 'finance',
+      title: 'Finanzas & Gasto',
+      items: [
+        { href: '/mi-jaldishop/pagos', label: 'Mis Pagos', icon: CreditCard },
+        { href: '/mi-jaldishop/estadisticas', label: 'Mis Estadísticas', icon: BarChart3 },
+      ],
+    },
+    {
+      id: 'community',
+      title: 'Preferencias & Comunidad',
+      items: [
+        { href: '/mi-jaldishop/favoritos', label: 'Mis Favoritos', icon: Heart },
+        { href: '/mi-jaldishop/resenas', label: 'Mis Reseñas', icon: MessageSquareQuote },
+      ],
+    },
+    {
+      id: 'account',
+      title: 'Cuenta & Entregas',
       items: [
         { href: '/mi-jaldishop/direcciones', label: 'Mis Direcciones', icon: MapPin },
         { href: '/mi-jaldishop/perfil', label: 'Mi Cuenta / Seguridad', icon: ShieldCheck },
@@ -70,18 +109,25 @@ export function CustomerNav() {
     },
   ];
 
-  const allItems = groups.flatMap((g) => g.items);
-  const activeItem =
-    allItems.find((item) =>
-      item.exact ? pathname === item.href : pathname.startsWith(item.href)
-    ) ?? allItems[0];
-
+  // Auto-expandir el grupo que contiene la ruta activa y cerrar drawer móvil al navegar
   useEffect(() => {
-    setIsMobileOpen(false);
+    const activeGroup = groups.find((group) =>
+      group.items.some((item) =>
+        item.exact ? pathname === item.href : pathname.startsWith(item.href)
+      )
+    );
+    if (activeGroup) {
+      setOpenSections((prev) => (prev[activeGroup.id] ? prev : { ...prev, [activeGroup.id]: true }));
+    }
+    if (isOpen) {
+      onClose?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
+  // Manejo de foco, scroll lock y Escape en drawer móvil
   useEffect(() => {
-    if (!isMobileOpen) return;
+    if (!isOpen) return;
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -89,8 +135,7 @@ export function CustomerNav() {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsMobileOpen(false);
-        triggerRef.current?.focus();
+        onClose?.();
       }
     };
 
@@ -99,198 +144,172 @@ export function CustomerNav() {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isMobileOpen]);
+  }, [isOpen, onClose]);
+
+  const toggleSection = (id: SectionId) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const userInitial = profile?.firstName ? profile.firstName.charAt(0).toUpperCase() : 'C';
   const userFullName = profile
     ? `${profile.firstName} ${profile.lastName || ''}`.trim()
     : 'Mi Cuenta';
 
-  const renderNavContent = (onNavigate?: () => void) => (
-    <div className="flex flex-col h-full">
-      {/* Flat Customer Identity Header (no nested card) */}
-      <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#e7e0d6]">
-        <div
-          className="w-9 h-9 rounded-full bg-[#072720] text-[#36f4a4] font-bold text-sm flex items-center justify-center shrink-0"
-          aria-hidden="true"
-        >
-          {userInitial}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-[#1c1917] truncate">{userFullName}</p>
-          <p className="text-[11px] text-[#57534e] truncate">
-            {profile?.email || 'Comprador JaldiShop'}
-          </p>
-        </div>
-      </div>
-
-      {/* Navigation Groups */}
-      <nav aria-label="Navegación de Mi JaldiShop" className="space-y-5 flex-1">
-        {groups.map((group) => (
-          <div key={group.title} className="space-y-1">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#57534e]">
-              {group.title}
-            </p>
-            <ul role="list" className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.exact
-                  ? pathname === item.href
-                  : pathname.startsWith(item.href);
-                const showBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
-
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={cn(
-                        'min-h-[44px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005141]',
-                        isActive
-                          ? 'bg-[#072720] text-white font-semibold'
-                          : 'text-[#1c1917] hover:bg-[#f7f3ec]'
-                      )}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={cn(
-                            'w-4 h-4 shrink-0',
-                            isActive ? 'text-[#36f4a4]' : 'text-[#57534e]'
-                          )}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {showBadge && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'px-2 py-0.5 text-[11px] font-bold rounded-full tabular-nums shrink-0 transition-colors duration-150',
-                              isActive
-                                ? 'bg-[#36f4a4] text-[#02090a]'
-                                : 'bg-[#005141] text-white'
-                            )}
-                          >
-                            {item.badgeCount! > 99 ? '99+' : item.badgeCount}
-                          </span>
-                          <span className="sr-only" role="status" aria-atomic="true">
-                            {item.badgeCount === 1
-                              ? '1 notificación sin leer'
-                              : `${item.badgeCount} notificaciones sin leer`}
-                          </span>
-                        </>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      {/* Back to Marketplace */}
-      <div className="pt-4 mt-5 border-t border-[#e7e0d6]">
-        <Link
-          href="/"
-          onClick={onNavigate}
-          className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#57534e] hover:text-[#005141] hover:bg-[#f7f3ec] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005141]"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span>Explorar comercios locales</span>
-        </Link>
-      </div>
-    </div>
-  );
-
   return (
-    <>
-      {/* Mobile Top Bar & Drawer Trigger */}
-      <div className="lg:hidden mb-5 flex items-center justify-between gap-3 rounded-xl bg-white border border-[#e7e0d6] px-4 py-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <activeItem.icon className="w-4 h-4 text-[#005141] shrink-0" />
-          <span className="text-sm font-bold text-[#1c1917] truncate">
-            {activeItem.label}
-          </span>
-          {unreadCount > 0 && (
-            <>
-              <span
-                aria-hidden="true"
-                className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#005141] text-white tabular-nums"
-              >
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-              <span className="sr-only" role="status" aria-atomic="true">
-                {unreadCount === 1
-                  ? '1 notificación sin leer'
-                  : `${unreadCount} notificaciones sin leer`}
-              </span>
-            </>
-          )}
-        </div>
-
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setIsMobileOpen(true)}
-          aria-expanded={isMobileOpen}
-          aria-controls="customer-sidebar-drawer"
-          aria-label="Abrir menú de Mi JaldiShop"
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2] hover:bg-[#f0eae0] text-xs font-semibold text-[#1c1917] transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005141]"
-        >
-          <Menu className="w-4 h-4" />
-          <span>Menú</span>
-        </button>
-      </div>
-
-      {/* Mobile Accessible Drawer */}
-      {isMobileOpen && (
-        <div
-          id="customer-sidebar-drawer"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menú de navegación de Mi JaldiShop"
-          className="fixed inset-0 z-50 lg:hidden flex"
-        >
-          <div
-            className="fixed inset-0 bg-[#02090a]/60 backdrop-blur-xs"
-            onClick={() => {
-              setIsMobileOpen(false);
-              triggerRef.current?.focus();
-            }}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-[84vw] max-w-[300px] h-full bg-white border-r border-[#e7e0d6] p-5 overflow-y-auto flex flex-col">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#e7e0d6]">
-              <span className="font-display text-base font-bold text-[#1c1917]">
+    <aside
+      id="customer-sidebar"
+      aria-label="Barra lateral de Mi JaldiShop"
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? true : undefined}
+      className={cn(
+        'fixed top-0 bottom-0 left-0 w-60 bg-sidebar border-r border-sidebar-border text-sidebar-foreground shadow-2xl lg:shadow-[1px_0_24px_rgba(0,0,0,0.35)] z-50 flex flex-col justify-between transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] font-sans',
+        isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+      )}
+    >
+      {/* Sección Superior: Marca, Ficha compacta & Navegación */}
+      <div className="flex flex-col flex-1 overflow-y-auto">
+        {/* Header del Sidebar */}
+        <div className="p-4 flex items-center justify-between border-b border-sidebar-border">
+          <Link
+            href="/mi-jaldishop"
+            onClick={() => isOpen && onClose?.()}
+            className="flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded-lg"
+          >
+            <div className="w-8 h-8 rounded-xl bg-retail-primary text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0 ring-1 ring-white/15">
+              J
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="font-extrabold text-sm tracking-tight text-white truncate leading-tight">
                 Mi JaldiShop
               </span>
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={() => {
-                  setIsMobileOpen(false);
-                  triggerRef.current?.focus();
-                }}
-                aria-label="Cerrar menú"
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-[#faf7f2] hover:bg-[#f0eae0] text-[#1c1917] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005141]"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <span className="text-[10px] font-bold text-retail-primary-fixed-dim tracking-wider uppercase truncate">
+                Cuenta de Comprador
+              </span>
             </div>
-            {renderNavContent(() => setIsMobileOpen(false))}
+          </Link>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={() => onClose?.()}
+            className="lg:hidden min-w-[44px] min-h-[44px] p-1.5 rounded-lg text-sidebar-muted hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            aria-label="Cerrar barra lateral"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Bloque Compacto de Identidad */}
+        <div className="px-3 pt-3">
+          <div className="p-2.5 rounded-xl bg-sidebar-surface border border-sidebar-border flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-8 h-8 rounded-full bg-retail-primary text-white font-bold text-xs flex items-center justify-center shrink-0 ring-1 ring-white/15"
+              aria-hidden="true"
+            >
+              {userInitial}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-white truncate leading-tight">{userFullName}</p>
+              <p className="text-[11px] text-sidebar-muted truncate">
+                {profile?.email || 'Comprador JaldiShop'}
+              </p>
+            </div>
           </div>
         </div>
-      )}
 
-      {/* Desktop Sticky Sidebar Rail */}
-      <aside
-        aria-label="Barra lateral de Mi JaldiShop"
-        className="hidden lg:block sticky top-24 rounded-xl bg-white border border-[#e7e0d6] p-4"
-      >
-        {renderNavContent()}
-      </aside>
-    </>
+        {/* Navegación Principal en 4 Grupos Colapsables */}
+        <nav aria-label="Navegación principal" className="p-3 flex flex-col gap-2 text-xs font-semibold">
+          {groups.map((group) => {
+            const isSectionOpen = openSections[group.id];
+            const sectionDomId = `customer-sidebar-section-${group.id}`;
+
+            return (
+              <div key={group.id} className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => toggleSection(group.id)}
+                  aria-expanded={isSectionOpen}
+                  aria-controls={sectionDomId}
+                  className="flex items-center justify-between px-3 pt-1.5 pb-1 min-h-7 text-[10px] font-bold text-sidebar-muted/70 uppercase tracking-wider hover:text-white transition-colors cursor-pointer w-full text-left rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <span>{group.title}</span>
+                  <ChevronRight
+                    className={cn(
+                      'w-3.5 h-3.5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                      isSectionOpen && 'rotate-90'
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div
+                  id={sectionDomId}
+                  className={cn(
+                    'grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                    isSectionOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                  )}
+                  inert={!isSectionOpen ? true : undefined}
+                >
+                  <ul role="list" className="overflow-hidden flex flex-col gap-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = item.exact
+                        ? pathname === item.href
+                        : pathname.startsWith(item.href);
+                      const showBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
+
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => isOpen && onClose?.()}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={cn(
+                              'flex items-center justify-between gap-2 px-3 py-2 min-h-[44px] lg:min-h-9 rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+                              isActive
+                                ? 'bg-white/10 text-white font-bold border-l-[3px] border-retail-primary'
+                                : 'text-sidebar-muted hover:text-white hover:bg-white/10'
+                            )}
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon
+                                className={cn(
+                                  'w-[18px] h-[18px] shrink-0',
+                                  isActive ? 'text-retail-primary-fixed-dim' : 'text-sidebar-muted'
+                                )}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+
+                            {showBadge && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-sidebar-surface border border-sidebar-border text-[10px] font-bold text-sidebar-muted font-mono tabular-nums shrink-0">
+                                {item.badgeCount! > 99 ? '99+' : item.badgeCount}
+                              </span>
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Pie del Sidebar: Retorno al Marketplace */}
+      <div className="p-3 border-t border-sidebar-border">
+        <Link
+          href="/"
+          onClick={() => isOpen && onClose?.()}
+          className="min-h-[44px] lg:min-h-9 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sidebar-muted hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Explorar comercios locales</span>
+        </Link>
+      </div>
+    </aside>
   );
 }

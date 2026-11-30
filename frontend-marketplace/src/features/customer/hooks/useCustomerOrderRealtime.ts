@@ -1,7 +1,7 @@
 'use client';
 
 import { useContext, useEffect, useRef } from 'react';
-import { Client, type IMessage } from '@stomp/stompjs';
+import type { Client, IMessage } from '@stomp/stompjs';
 import { QueryClientContext } from '@tanstack/react-query';
 import { env } from '@/core/config/env';
 import { notify, notifyKeys } from '@/shared/utils/notify';
@@ -52,6 +52,7 @@ export function useCustomerOrderRealtime(enabled: boolean) {
 
     let isDisposed = false;
     let reconnectAttempt = 0;
+    let activeClient: Client | null = null;
 
     const markEventSeen = (eventId?: string): boolean => {
       if (!eventId) return false;
@@ -90,56 +91,63 @@ export function useCustomerOrderRealtime(enabled: boolean) {
       }
     };
 
-    const client = new Client({
-      brokerURL: getCustomerWebSocketUrl(env.apiUrl),
-      reconnectDelay: BASE_RECONNECT_MS,
-      heartbeatIncoming: 10000,
-      heartbeatOutgoing: 10000,
-      beforeConnect: async () => {
-        try {
-          const res = await fetch('/api/customer/ws-token', {
-            method: 'GET',
-            cache: 'no-store',
-          });
-          if (!res.ok) {
-            void client.deactivate();
-            return;
+    void import('@stomp/stompjs').then(({ Client: StompClient }) => {
+      if (isDisposed) return;
+
+      const client = new StompClient({
+        brokerURL: getCustomerWebSocketUrl(env.apiUrl),
+        reconnectDelay: BASE_RECONNECT_MS,
+        heartbeatIncoming: 10000,
+        heartbeatOutgoing: 10000,
+        beforeConnect: async () => {
+          try {
+            const res = await fetch('/api/customer/ws-token', {
+              method: 'GET',
+              cache: 'no-store',
+            });
+            if (!res.ok) {
+              void client.deactivate();
+              return;
+            }
+            const data = (await res.json()) as { token?: string };
+            if (!data.token || isDisposed) {
+              void client.deactivate();
+              return;
+            }
+            client.connectHeaders = {
+              Authorization: `Bearer ${data.token}`,
+            };
+          } catch {
+            reconnectAttempt += 1;
+            client.reconnectDelay = Math.min(
+              MAX_RECONNECT_MS,
+              BASE_RECONNECT_MS * Math.pow(2, Math.min(reconnectAttempt, 4))
+            );
           }
-          const data = (await res.json()) as { token?: string };
-          if (!data.token || isDisposed) {
-            void client.deactivate();
-            return;
-          }
-          client.connectHeaders = {
-            Authorization: `Bearer ${data.token}`,
-          };
-        } catch {
+        },
+        onConnect: () => {
+          reconnectAttempt = 0;
+          client.reconnectDelay = BASE_RECONNECT_MS;
+          client.subscribe(CUSTOMER_ORDERS_QUEUE, handleOrderMessage);
+        },
+        onWebSocketClose: () => {
           reconnectAttempt += 1;
           client.reconnectDelay = Math.min(
             MAX_RECONNECT_MS,
             BASE_RECONNECT_MS * Math.pow(2, Math.min(reconnectAttempt, 4))
           );
-        }
-      },
-      onConnect: () => {
-        reconnectAttempt = 0;
-        client.reconnectDelay = BASE_RECONNECT_MS;
-        client.subscribe(CUSTOMER_ORDERS_QUEUE, handleOrderMessage);
-      },
-      onWebSocketClose: () => {
-        reconnectAttempt += 1;
-        client.reconnectDelay = Math.min(
-          MAX_RECONNECT_MS,
-          BASE_RECONNECT_MS * Math.pow(2, Math.min(reconnectAttempt, 4))
-        );
-      },
-    });
+        },
+      });
 
-    client.activate();
+      activeClient = client;
+      client.activate();
+    });
 
     return () => {
       isDisposed = true;
-      void client.deactivate();
+      if (activeClient) {
+        void activeClient.deactivate();
+      }
     };
   }, [enabled, queryClient]);
 }

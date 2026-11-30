@@ -51,6 +51,21 @@ public class CapacityConfigurationRepositoryAdapter implements CapacityConfigura
     }
 
     @Override
+    public void acquireDayLock(UUID storeId, int dayOfWeek) {
+        jpaRepository.acquireAdvisoryLock(storeId.toString(), "cfg:" + dayOfWeek);
+    }
+
+    @Override
+    public Optional<CapacityConfiguration> findFirstOverlappingActive(UUID storeId, int dayOfWeek,
+                                                                      LocalTime startTime, LocalTime endTime,
+                                                                      UUID excludeId) {
+        return jpaRepository.findOverlappingActive(storeId, dayOfWeek, startTime, endTime, excludeId)
+                .stream()
+                .findFirst()
+                .map(mapper::toDomain);
+    }
+
+    @Override
     public CapacityConfiguration save(CapacityConfiguration config) {
         CapacityConfigurationEntity entity = mapper.toEntity(config);
         CapacityConfigurationEntity saved = jpaRepository.save(entity);

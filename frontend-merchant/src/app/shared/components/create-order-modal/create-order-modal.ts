@@ -1,79 +1,130 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
-  matCloseOutline,
   matAddOutline,
-  matRemoveOutline,
-  matDeleteOutline,
-  matPersonOutline,
+  matCalendarTodayOutline,
   matCallOutline,
-  matLocationOnOutline,
-  matScheduleOutline,
-  matReceiptLongOutline,
-  matTwoWheelerOutline,
-  matStorefrontOutline,
-  matPaymentsOutline,
-  matNotesOutline,
   matCheckOutline,
-  matChatOutline,
-  matShoppingBagOutline,
-  matLocalShippingOutline,
+  matCloseOutline,
+  matDeleteOutline,
+  matErrorOutline,
+  matKeyboardArrowDownOutline,
+  matKeyboardArrowUpOutline,
+  matLocationOnOutline,
+  matMailOutline,
+  matMapOutline,
+  matNotesOutline,
+  matPaymentsOutline,
+  matPersonOutline,
+  matReceiptLongOutline,
+  matRefreshOutline,
+  matRemoveOutline,
+  matScheduleOutline,
   matSearchOutline,
-  matBoltOutline,
+  matShoppingBagOutline,
+  matStorefrontOutline,
   matTimerOutline,
+  matTwoWheelerOutline,
 } from '@ng-icons/material-symbols/outline';
+import { catchError, distinctUntilChanged, of, startWith, Subject, switchMap, tap } from 'rxjs';
 import {
   CreateMerchantOrderItemRequest,
   CreateMerchantOrderRequest,
+  DeliveryMode,
   MerchantOrder,
-  OrderChannel,
   PaymentMethod,
 } from '../../../core/models/order.models';
+import {
+  MerchantCapacitySlotOccupancy,
+  MerchantStoreCapacityOccupancy,
+} from '../../../core/models/capacity.models';
+import { NormalizedApiError } from '../../../core/models/api-error.models';
 import { ProductService } from '../../../core/services/product.service';
 import { StoreService } from '../../../core/services/store.service';
 import { OrderService } from '../../../core/services/order.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { CapacityService } from '../../../core/services/capacity.service';
+import { ErrorHandlerService } from '../../../core/services/error-handler.service';
 import { mapDetailToMerchantOrder } from '../../../core/adapters/order.adapter';
 import { getOperatingDateLima } from '../../../core/utils/date.utils';
+import { LocationPickerMapComponent } from '../location-picker-map/location-picker-map';
+import { GeocodingResult } from '../../../core/services/geocoding.service';
 
 export interface CatalogProductItem {
   id: string;
   variantId: string;
   productId: string;
   name: string;
+  presentationName: string;
+  sku: string;
   price: number;
   category: string;
 }
 
+export interface PaymentMethodOption {
+  value: PaymentMethod;
+  label: string;
+}
+
+export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
+  { value: 'YAPE', label: 'Yape' },
+  { value: 'PLIN', label: 'Plin' },
+  { value: 'EFECTIVO', label: 'Efectivo' },
+  { value: 'TARJETA', label: 'Tarjeta' },
+  { value: 'TRANSFERENCIA', label: 'Transferencia' },
+  { value: 'BCP', label: 'BCP' },
+  { value: 'MERCADO_PAGO', label: 'Mercado Pago' },
+];
+
+export const PHONE_PATTERN = /^\+?[0-9]{9,15}$/;
+
 @Component({
   selector: 'app-create-order-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, NgIcon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, ReactiveFormsModule, NgIcon, LocationPickerMapComponent],
   viewProviders: [
     provideIcons({
-      matCloseOutline,
       matAddOutline,
-      matRemoveOutline,
-      matDeleteOutline,
-      matPersonOutline,
+      matCalendarTodayOutline,
       matCallOutline,
-      matLocationOnOutline,
-      matScheduleOutline,
-      matReceiptLongOutline,
-      matTwoWheelerOutline,
-      matStorefrontOutline,
-      matPaymentsOutline,
-      matNotesOutline,
       matCheckOutline,
-      matChatOutline,
-      matShoppingBagOutline,
-      matLocalShippingOutline,
+      matCloseOutline,
+      matDeleteOutline,
+      matErrorOutline,
+      matKeyboardArrowDownOutline,
+      matKeyboardArrowUpOutline,
+      matLocationOnOutline,
+      matMailOutline,
+      matMapOutline,
+      matNotesOutline,
+      matPaymentsOutline,
+      matPersonOutline,
+      matReceiptLongOutline,
+      matRefreshOutline,
+      matRemoveOutline,
+      matScheduleOutline,
       matSearchOutline,
-      matBoltOutline,
+      matShoppingBagOutline,
+      matStorefrontOutline,
       matTimerOutline,
+      matTwoWheelerOutline,
     }),
   ],
   templateUrl: './create-order-modal.html',
@@ -81,96 +132,58 @@ export interface CatalogProductItem {
 })
 export class CreateOrderModal {
   private readonly fb = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
   readonly productService = inject(ProductService);
   readonly storeService = inject(StoreService);
   readonly orderService = inject(OrderService);
+  readonly capacityService = inject(CapacityService);
+  readonly errorHandler = inject(ErrorHandlerService);
   readonly toastService = inject(ToastService);
   readonly Number = Number;
+
+  readonly customerNameInput = viewChild<ElementRef<HTMLInputElement>>('customerNameInput');
 
   isOpen = input<boolean>(false);
   closeModal = output<void>();
   orderCreated = output<MerchantOrder>();
 
+  readonly paymentMethodOptions = PAYMENT_METHOD_OPTIONS;
+  readonly todayOperatingDate = getOperatingDateLima();
+
   readonly activeMobileTab = signal<'DATA' | 'ITEMS'>('DATA');
   readonly productSearchQuery = signal<string>('');
   readonly isSearchDropdownOpen = signal<boolean>(false);
   readonly isSubmitting = signal<boolean>(false);
+  readonly isClosing = signal<boolean>(false);
+  readonly showMapPicker = signal<boolean>(false);
+  readonly submitAttempted = signal<boolean>(false);
+  readonly submitError = signal<NormalizedApiError | null>(null);
+  readonly recentlyAddedVariantId = signal<string | null>(null);
 
-  constructor() {
-    effect(() => {
-      const open = this.isOpen();
-      if (open) {
-        const storeId = this.storeService.currentStore()?.id;
-        if (storeId && this.productService.products().length === 0) {
-          this.productService.loadProducts(storeId).subscribe();
-        }
-      }
-    });
-  }
+  // Capacidad / Franjas horarias
+  readonly occupancy = signal<MerchantStoreCapacityOccupancy | null>(null);
+  readonly isLoadingCapacity = signal<boolean>(false);
+  readonly capacityError = signal<string | null>(null);
+  readonly selectedSlotKey = signal<string | null>(null);
 
-  readonly catalogProducts = computed<CatalogProductItem[]>(() => {
-    const products = this.productService.products();
-    if (!products || products.length === 0) {
-      return [];
-    }
-    const items: CatalogProductItem[] = [];
-    for (const p of products) {
-      if (p.status !== 'ACTIVE') continue;
-      const categoryName = p.categoryName || 'General';
-
-      if (p.variants && p.variants.length > 0) {
-        const activeVariants = p.variants.filter((v) => v.status === 'ACTIVE');
-        const targetVariants = activeVariants.length > 0 ? activeVariants : p.variants;
-        for (const v of targetVariants) {
-          items.push({
-            id: v.id,
-            variantId: v.id,
-            productId: p.id,
-            name: targetVariants.length > 1 && v.presentationName
-              ? `${p.name} (${v.presentationName})`
-              : p.name,
-            price: v.priceAmount,
-            category: categoryName,
-          });
-        }
-      } else {
-        items.push({
-          id: p.id,
-          variantId: p.id,
-          productId: p.id,
-          name: p.name,
-          price: p.minPrice || 0,
-          category: categoryName,
-        });
-      }
-    }
-    return items;
-  });
-
-  readonly filteredCatalogProducts = computed(() => {
-    const q = this.productSearchQuery().trim().toLowerCase();
-    const list = this.catalogProducts();
-    if (!q) {
-      return list.slice(0, 4);
-    }
-    return list
-      .filter((p) => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
-      .slice(0, 4);
-  });
-
-  setMobileTab(tab: 'DATA' | 'ITEMS'): void {
-    this.activeMobileTab.set(tab);
-  }
+  private readonly capacityDateTrigger$ = new Subject<{ storeId: string; date: string; force?: boolean }>();
+  private recentAddTimer: ReturnType<typeof setTimeout> | null = null;
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly orderForm: FormGroup = this.fb.group({
-    customerName: ['', [Validators.required, Validators.minLength(3)]],
-    customerPhone: ['', [Validators.required, Validators.pattern(/^9\d{8}$/)]],
-    channel: ['WHATSAPP' as OrderChannel, [Validators.required]],
-    deliveryMode: ['DELIVERY', [Validators.required]],
+    customerName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(200)]],
+    customerPhone: ['', [Validators.required, Validators.pattern(PHONE_PATTERN)]],
+    customerEmail: ['', [Validators.email]],
+    deliveryMode: ['DELIVERY' as DeliveryMode, [Validators.required]],
     deliveryAddress: ['', [Validators.required]],
     deliveryReference: [''],
+    deliveryLatitude: [null as number | null],
+    deliveryLongitude: [null as number | null],
     deliveryFee: [5.0, [Validators.min(0)]],
+    serviceDate: [this.todayOperatingDate, [Validators.required]],
     scheduledTime: [this.getDefaultScheduledTime(), [Validators.required]],
+    serviceStartTime: [''],
+    serviceEndTime: [''],
     paymentMethod: ['YAPE' as PaymentMethod, [Validators.required]],
     notes: [''],
     items: this.fb.array([], (control) => {
@@ -182,21 +195,96 @@ export class CreateOrderModal {
     return this.orderForm.get('items') as FormArray;
   }
 
-  createItemFormGroup(name = '', quantity = 1, unitPrice = 0, variantId = ''): FormGroup {
-    return this.fb.group({
-      variantId: [variantId],
-      name: [name, [Validators.required, Validators.minLength(2)]],
-      quantity: [quantity, [Validators.required, Validators.min(1)]],
-      unitPrice: [unitPrice, [Validators.required, Validators.min(0)]],
-    });
-  }
-
-  readonly scheduledTimeValue = toSignal(
-    this.orderForm.get('scheduledTime')!.valueChanges,
-    { initialValue: this.orderForm.get('scheduledTime')?.value }
+  private readonly itemsValue = toSignal(
+    this.itemsFormArray.valueChanges.pipe(startWith(this.itemsFormArray.value)),
+    { initialValue: this.itemsFormArray.value },
   );
 
+  private readonly deliveryModeValue = toSignal(
+    this.orderForm.get('deliveryMode')!.valueChanges.pipe(
+      startWith(this.orderForm.get('deliveryMode')?.value as DeliveryMode),
+    ),
+    { initialValue: (this.orderForm.get('deliveryMode')?.value as DeliveryMode) ?? 'DELIVERY' },
+  );
+
+  private readonly deliveryFeeValue = toSignal(
+    this.orderForm.get('deliveryFee')!.valueChanges.pipe(
+      startWith(this.orderForm.get('deliveryFee')?.value as number),
+    ),
+    { initialValue: Number(this.orderForm.get('deliveryFee')?.value ?? 0) },
+  );
+
+  private readonly paymentMethodValue = toSignal(
+    this.orderForm.get('paymentMethod')!.valueChanges.pipe(
+      startWith(this.orderForm.get('paymentMethod')?.value as PaymentMethod),
+    ),
+    { initialValue: (this.orderForm.get('paymentMethod')?.value as PaymentMethod) ?? 'YAPE' },
+  );
+
+  private readonly serviceDateValue = toSignal(
+    this.orderForm.get('serviceDate')!.valueChanges.pipe(
+      startWith(this.orderForm.get('serviceDate')?.value as string),
+    ),
+    { initialValue: (this.orderForm.get('serviceDate')?.value as string) ?? this.todayOperatingDate },
+  );
+
+  readonly scheduledTimeValue = toSignal(
+    this.orderForm.get('scheduledTime')!.valueChanges.pipe(
+      startWith(this.orderForm.get('scheduledTime')?.value as string),
+    ),
+    { initialValue: this.orderForm.get('scheduledTime')?.value as string },
+  );
+
+  readonly deliveryLatValue = toSignal(
+    this.orderForm.get('deliveryLatitude')!.valueChanges.pipe(
+      startWith(this.orderForm.get('deliveryLatitude')?.value as number | null),
+    ),
+    { initialValue: null as number | null },
+  );
+
+  readonly deliveryLngValue = toSignal(
+    this.orderForm.get('deliveryLongitude')!.valueChanges.pipe(
+      startWith(this.orderForm.get('deliveryLongitude')?.value as number | null),
+    ),
+    { initialValue: null as number | null },
+  );
+
+  // Totales reactivos sin recálculo imperativo en template
+  readonly currentDeliveryMode = computed<DeliveryMode>(() => this.deliveryModeValue() ?? 'DELIVERY');
+  readonly currentPaymentMethod = computed<PaymentMethod>(() => this.paymentMethodValue() ?? 'YAPE');
+
+  readonly totalUnits = computed<number>(() => {
+    const rawItems = (this.itemsValue() ?? []) as Array<{ quantity?: number }>;
+    return rawItems.reduce((acc, curr) => acc + Math.max(0, Number(curr.quantity) || 0), 0);
+  });
+
+  readonly itemsSubtotal = computed<number>(() => {
+    const rawItems = (this.itemsValue() ?? []) as Array<{ quantity?: number; unitPrice?: number }>;
+    return rawItems.reduce(
+      (acc, curr) => acc + Math.max(0, Number(curr.quantity) || 0) * Math.max(0, Number(curr.unitPrice) || 0),
+      0,
+    );
+  });
+
+  readonly effectiveDeliveryFee = computed<number>(() => {
+    if (this.currentDeliveryMode() !== 'DELIVERY') return 0;
+    const fee = Number(this.deliveryFeeValue());
+    return Number.isFinite(fee) && fee >= 0 ? fee : 0;
+  });
+
+  readonly grandTotal = computed<number>(() => this.itemsSubtotal() + this.effectiveDeliveryFee());
+
+  readonly isDateClosed = computed<boolean>(() => this.occupancy()?.isClosed ?? false);
+
+  readonly capacitySlots = computed<MerchantCapacitySlotOccupancy[]>(() => this.occupancy()?.slots ?? []);
+
+  readonly hasConfiguredSlots = computed<boolean>(() => this.capacitySlots().length > 0);
+
   readonly scheduledTimeRelativeText = computed(() => {
+    const dateStr = this.serviceDateValue();
+    if (dateStr && dateStr !== getOperatingDateLima()) {
+      return `Programado (${dateStr})`;
+    }
     const timeStr = this.scheduledTimeValue();
     if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) {
       return '';
@@ -225,6 +313,205 @@ export class CreateOrderModal {
     return m === 0 ? `En ~${h} h` : `En ~${h}h ${m}m`;
   });
 
+  readonly catalogProducts = computed<CatalogProductItem[]>(() => {
+    const products = this.productService.products();
+    if (!products || products.length === 0) {
+      return [];
+    }
+    const items: CatalogProductItem[] = [];
+    for (const p of products) {
+      if (p.status !== 'ACTIVE') continue;
+      const categoryName = p.categoryName || 'General';
+
+      if (p.variants && p.variants.length > 0) {
+        const activeVariants = p.variants.filter((v) => v.status === 'ACTIVE');
+        const targetVariants = activeVariants.length > 0 ? activeVariants : p.variants;
+        for (const v of targetVariants) {
+          items.push({
+            id: v.id,
+            variantId: v.id,
+            productId: p.id,
+            name:
+              targetVariants.length > 1 && v.presentationName
+                ? `${p.name} (${v.presentationName})`
+                : p.name,
+            presentationName: v.presentationName || '',
+            sku: v.sku || '',
+            price: v.priceAmount,
+            category: categoryName,
+          });
+        }
+      } else {
+        items.push({
+          id: p.id,
+          variantId: p.id,
+          productId: p.id,
+          name: p.name,
+          presentationName: '',
+          sku: '',
+          price: p.minPrice || 0,
+          category: categoryName,
+        });
+      }
+    }
+    return items;
+  });
+
+  readonly filteredCatalogProducts = computed(() => {
+    const q = this.productSearchQuery().trim().toLowerCase();
+    const list = this.catalogProducts();
+    if (!q) {
+      return list.slice(0, 20);
+    }
+    return list
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.presentationName.toLowerCase().includes(q),
+      )
+      .slice(0, 20);
+  });
+
+  constructor() {
+    this.capacityDateTrigger$
+      .pipe(
+        distinctUntilChanged(
+          (a, b) => !b.force && a.storeId === b.storeId && a.date === b.date,
+        ),
+        tap(() => {
+          this.isLoadingCapacity.set(true);
+          this.capacityError.set(null);
+        }),
+        switchMap(({ storeId, date }) =>
+          this.capacityService.getStoreCapacityOccupancy(storeId, date).pipe(
+            catchError((err) => {
+              const normalized = this.errorHandler.normalize(err);
+              this.capacityError.set(normalized.message);
+              return of(null);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        this.isLoadingCapacity.set(false);
+        this.occupancy.set(result);
+        this.syncDefaultSlotFromOccupancy(result);
+      });
+
+    effect(() => {
+      const open = this.isOpen();
+      if (open) {
+        const storeId = this.storeService.currentStore()?.id;
+        if (storeId) {
+          if (this.productService.products().length === 0) {
+            this.productService
+              .loadProducts(storeId)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe();
+          }
+          const date = this.orderForm.get('serviceDate')?.value || getOperatingDateLima();
+          this.capacityDateTrigger$.next({ storeId, date });
+        }
+        queueMicrotask(() => {
+          this.customerNameInput()?.nativeElement?.focus();
+        });
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.recentAddTimer) clearTimeout(this.recentAddTimer);
+      if (this.closeTimer) clearTimeout(this.closeTimer);
+    });
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscapeKey(event: Event): void {
+    if (!this.isOpen() || this.isSubmitting()) return;
+    if (this.isSearchDropdownOpen()) {
+      event.stopPropagation();
+      this.isSearchDropdownOpen.set(false);
+      return;
+    }
+    this.handleClose();
+  }
+
+  setMobileTab(tab: 'DATA' | 'ITEMS'): void {
+    this.activeMobileTab.set(tab);
+  }
+
+  onServiceDateChange(event: Event): void {
+    const date = (event.target as HTMLInputElement).value;
+    if (!date) return;
+    this.orderForm.patchValue({ serviceDate: date });
+    this.selectedSlotKey.set(null);
+    this.orderForm.patchValue({ serviceStartTime: '', serviceEndTime: '' });
+    const storeId = this.storeService.currentStore()?.id;
+    if (storeId) {
+      this.capacityDateTrigger$.next({ storeId, date, force: true });
+    }
+  }
+
+  retryLoadCapacity(): void {
+    const storeId = this.storeService.currentStore()?.id;
+    const date = this.orderForm.get('serviceDate')?.value || getOperatingDateLima();
+    if (storeId) {
+      this.capacityDateTrigger$.next({ storeId, date, force: true });
+    }
+  }
+
+  selectCapacitySlot(slot: MerchantCapacitySlotOccupancy): void {
+    if (slot.availableCapacity <= 0 || this.isDateClosed()) return;
+    const key = this.getSlotKey(slot);
+    this.selectedSlotKey.set(key);
+    this.orderForm.patchValue({
+      serviceStartTime: slot.startTime,
+      serviceEndTime: slot.endTime,
+      scheduledTime: slot.startTime.slice(0, 5),
+    });
+    this.orderForm.get('scheduledTime')?.markAsDirty();
+  }
+
+  getSlotKey(slot: MerchantCapacitySlotOccupancy): string {
+    return `${slot.startTime}-${slot.endTime}`;
+  }
+
+  formatSlotTime(time: string): string {
+    return time ? time.slice(0, 5) : '';
+  }
+
+  private syncDefaultSlotFromOccupancy(occ: MerchantStoreCapacityOccupancy | null): void {
+    if (!occ || occ.isClosed || !occ.slots || occ.slots.length === 0) {
+      this.selectedSlotKey.set(null);
+      this.orderForm.patchValue({ serviceStartTime: '', serviceEndTime: '' });
+      return;
+    }
+    const currentKey = this.selectedSlotKey();
+    const stillValid = occ.slots.find(
+      (s) => this.getSlotKey(s) === currentKey && s.availableCapacity > 0,
+    );
+    if (stillValid) return;
+
+    const firstAvailable = occ.slots.find((s) => s.availableCapacity > 0);
+    if (firstAvailable) {
+      this.selectCapacitySlot(firstAvailable);
+    } else {
+      this.selectedSlotKey.set(null);
+      this.orderForm.patchValue({ serviceStartTime: '', serviceEndTime: '' });
+    }
+  }
+
+  createItemFormGroup(name = '', quantity = 1, unitPrice = 0, variantId = ''): FormGroup {
+    return this.fb.group({
+      variantId: [variantId],
+      name: [name, [Validators.required, Validators.minLength(2)]],
+      quantity: [quantity, [Validators.required, Validators.min(1)]],
+      unitPrice: [unitPrice, [Validators.required, Validators.min(0)]],
+    });
+  }
+
   getDefaultScheduledTime(): string {
     const d = new Date(Date.now() + 30 * 60 * 1000);
     const hours = d.getHours().toString().padStart(2, '0');
@@ -236,7 +523,12 @@ export class CreateOrderModal {
     const d = new Date(Date.now() + minutesFromNow * 60 * 1000);
     const hours = d.getHours().toString().padStart(2, '0');
     const minutes = d.getMinutes().toString().padStart(2, '0');
-    this.orderForm.patchValue({ scheduledTime: `${hours}:${minutes}` });
+    this.selectedSlotKey.set(null);
+    this.orderForm.patchValue({
+      scheduledTime: `${hours}:${minutes}`,
+      serviceStartTime: '',
+      serviceEndTime: '',
+    });
     this.orderForm.get('scheduledTime')?.markAsDirty();
   }
 
@@ -249,11 +541,17 @@ export class CreateOrderModal {
       m = d.getMinutes();
     }
     const totalMinutes = h * 60 + m + deltaMinutes;
-    // Normalizar a rango 24 horas (0 - 1439 minutos)
-    const normalizedMinutes = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60);
-    const newH = Math.floor(normalizedMinutes / 60).toString().padStart(2, '0');
+    const normalizedMinutes = ((totalMinutes % (24 * 60)) + 24 * 60) % (24 * 60);
+    const newH = Math.floor(normalizedMinutes / 60)
+      .toString()
+      .padStart(2, '0');
     const newM = (normalizedMinutes % 60).toString().padStart(2, '0');
-    this.orderForm.patchValue({ scheduledTime: `${newH}:${newM}` });
+    this.selectedSlotKey.set(null);
+    this.orderForm.patchValue({
+      scheduledTime: `${newH}:${newM}`,
+      serviceStartTime: '',
+      serviceEndTime: '',
+    });
     this.orderForm.get('scheduledTime')?.markAsDirty();
   }
 
@@ -262,9 +560,7 @@ export class CreateOrderModal {
   }
 
   onSearchBlur(): void {
-    setTimeout(() => {
-      this.isSearchDropdownOpen.set(false);
-    }, 200);
+    this.isSearchDropdownOpen.set(false);
   }
 
   onSearchInput(event: Event): void {
@@ -273,10 +569,10 @@ export class CreateOrderModal {
     this.isSearchDropdownOpen.set(true);
   }
 
-  selectProductFromSearch(product: CatalogProductItem): void {
+  selectProductFromSearch(product: CatalogProductItem, event?: Event): void {
+    event?.preventDefault();
     const controls = this.itemsFormArray.controls;
 
-    // Si ya existe en la lista, aumentamos su cantidad
     const existingIndex = controls.findIndex(
       (ctrl) =>
         (ctrl.get('variantId')?.value && ctrl.get('variantId')?.value === product.variantId) ||
@@ -291,8 +587,17 @@ export class CreateOrderModal {
       );
     }
 
+    this.triggerAddedFeedback(product.variantId);
     this.productSearchQuery.set('');
     this.isSearchDropdownOpen.set(false);
+  }
+
+  private triggerAddedFeedback(variantId: string): void {
+    if (this.recentAddTimer) clearTimeout(this.recentAddTimer);
+    this.recentlyAddedVariantId.set(variantId);
+    this.recentAddTimer = setTimeout(() => {
+      this.recentlyAddedVariantId.set(null);
+    }, 900);
   }
 
   addCustomItem(): void {
@@ -319,7 +624,10 @@ export class CreateOrderModal {
     }
 
     const matchedProduct = catalog.find(
-      (p) => p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query),
+      (p) =>
+        p.name.toLowerCase().includes(query) ||
+        p.category.toLowerCase().includes(query) ||
+        p.sku.toLowerCase().includes(query),
     );
 
     if (matchedProduct) {
@@ -353,61 +661,106 @@ export class CreateOrderModal {
     }
   }
 
+  // Métodos helper conservados para compatibilidad con callers/tests
   calculateTotalUnits(): number {
-    const rawItems = this.itemsFormArray.value as Array<{ quantity: number }>;
-    return rawItems.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0);
+    return this.totalUnits();
   }
 
   calculateItemsSubtotal(): number {
-    const rawItems = this.itemsFormArray.value as Array<{ quantity: number; unitPrice: number }>;
-    return rawItems.reduce((acc, curr) => acc + (Number(curr.quantity || 0) * Number(curr.unitPrice || 0)), 0);
+    return this.itemsSubtotal();
   }
 
   calculateGrandTotal(): number {
-    const itemsSubtotal = this.calculateItemsSubtotal();
-    const fee = Number(this.orderForm.get('deliveryFee')?.value || 0);
-    return itemsSubtotal + (this.orderForm.get('deliveryMode')?.value === 'DELIVERY' ? fee : 0);
+    return this.grandTotal();
   }
 
-  onDeliveryModeChange(mode: 'DELIVERY' | 'PICKUP'): void {
+  onDeliveryModeChange(mode: DeliveryMode): void {
     this.orderForm.patchValue({ deliveryMode: mode });
     const addressControl = this.orderForm.get('deliveryAddress');
+    const feeControl = this.orderForm.get('deliveryFee');
+
     if (mode === 'DELIVERY') {
       addressControl?.setValidators([Validators.required]);
-      if (!this.orderForm.get('deliveryFee')?.value) {
+      feeControl?.setValidators([Validators.min(0)]);
+      if (!feeControl?.value && feeControl?.value !== 0) {
         this.orderForm.patchValue({ deliveryFee: 5.0 });
       }
     } else {
       addressControl?.clearValidators();
-      this.orderForm.patchValue({ deliveryFee: 0 });
+      this.showMapPicker.set(false);
+      this.orderForm.patchValue({
+        deliveryFee: 0,
+        deliveryLatitude: null,
+        deliveryLongitude: null,
+      });
     }
     addressControl?.updateValueAndValidity();
+    feeControl?.updateValueAndValidity();
   }
 
-  setChannel(channel: OrderChannel): void {
-    this.orderForm.patchValue({ channel });
+  toggleMapPicker(): void {
+    this.showMapPicker.update((prev) => !prev);
   }
 
-  readonly isClosing = signal<boolean>(false);
+  onMapCoordinatesChange(coords: { lat: number; lng: number }): void {
+    this.orderForm.patchValue({
+      deliveryLatitude: Number(coords.lat.toFixed(6)),
+      deliveryLongitude: Number(coords.lng.toFixed(6)),
+    });
+  }
+
+  onMapAddressSelected(result: GeocodingResult): void {
+    if (result?.displayName && !this.orderForm.get('deliveryAddress')?.value?.trim()) {
+      this.orderForm.patchValue({ deliveryAddress: result.displayName });
+    }
+  }
 
   setPaymentMethod(paymentMethod: PaymentMethod): void {
     this.orderForm.patchValue({ paymentMethod });
   }
 
+  shouldShowError(controlName: string): boolean {
+    const ctrl = this.orderForm.get(controlName);
+    if (!ctrl) return false;
+    return ctrl.invalid && (ctrl.touched || this.submitAttempted());
+  }
+
+  getFieldServerError(controlName: string): string | null {
+    const err = this.submitError();
+    if (!err?.fieldErrors) return null;
+    return err.fieldErrors[controlName] ?? null;
+  }
+
   handleClose(): void {
-    if (this.isClosing()) return;
+    if (this.isClosing() || this.isSubmitting()) return;
     this.isClosing.set(true);
-    setTimeout(() => {
+    this.closeTimer = setTimeout(() => {
       this.isClosing.set(false);
       this.onClose();
-    }, 200);
+    }, 180);
   }
 
   onClose(): void {
+    this.submitError.set(null);
+    this.submitAttempted.set(false);
     this.closeModal.emit();
   }
 
   onSubmit(): void {
+    this.submitAttempted.set(true);
+    this.submitError.set(null);
+
+    if (this.isDateClosed()) {
+      this.submitError.set({
+        status: 422,
+        code: 'STORE_CLOSED_DATE',
+        message: 'La tienda figura cerrada por excepción para la fecha seleccionada. Elige otra fecha de servicio.',
+        fieldErrors: {},
+        timestamp: new Date(),
+      });
+      return;
+    }
+
     if (this.orderForm.invalid || this.itemsFormArray.length === 0 || this.isSubmitting()) {
       this.orderForm.markAllAsTouched();
       return;
@@ -415,7 +768,13 @@ export class CreateOrderModal {
 
     const store = this.storeService.currentStore();
     if (!store?.id) {
-      this.toastService.error('No se ha detectado una tienda activa');
+      this.submitError.set({
+        status: 400,
+        code: 'STORE_NOT_FOUND',
+        message: 'No se ha detectado una tienda activa para registrar el pedido.',
+        fieldErrors: {},
+        timestamp: new Date(),
+      });
       return;
     }
 
@@ -436,7 +795,9 @@ export class CreateOrderModal {
         vId = found?.variantId || found?.id;
       }
       if (!vId) {
-        this.toastService.error(`El producto "${item.name}" no está vinculado a una variante activa del catálogo`);
+        this.toastService.error(
+          `El producto "${item.name}" no está vinculado a una variante activa del catálogo`,
+        );
         return;
       }
       orderItems.push({
@@ -447,63 +808,94 @@ export class CreateOrderModal {
     }
 
     const formVal = this.orderForm.value;
-    const timeStr = formVal.scheduledTime || this.getDefaultScheduledTime();
-    let startTime: string | undefined;
-    let endTime: string | undefined;
+    let startTime: string | undefined = formVal.serviceStartTime || undefined;
+    let endTime: string | undefined = formVal.serviceEndTime || undefined;
 
-    if (timeStr && typeof timeStr === 'string' && timeStr.includes(':')) {
-      const [h, m] = timeStr.split(':');
-      startTime = `${h.padStart(2, '0')}:${m.padStart(2, '0')}:00`;
-      const endTotal = (parseInt(h, 10) * 60 + parseInt(m, 10) + 30) % (24 * 60);
-      const eh = Math.floor(endTotal / 60).toString().padStart(2, '0');
-      const em = (endTotal % 60).toString().padStart(2, '0');
-      endTime = `${eh}:${em}:00`;
+    if (!startTime || !endTime) {
+      const timeStr = formVal.scheduledTime || this.getDefaultScheduledTime();
+      if (timeStr && typeof timeStr === 'string' && timeStr.includes(':')) {
+        const [h, m] = timeStr.split(':');
+        startTime = `${h.padStart(2, '0')}:${m.padStart(2, '0')}:00`;
+        const endTotal = (parseInt(h, 10) * 60 + parseInt(m, 10) + 30) % (24 * 60);
+        const eh = Math.floor(endTotal / 60)
+          .toString()
+          .padStart(2, '0');
+        const em = (endTotal % 60).toString().padStart(2, '0');
+        endTime = `${eh}:${em}:00`;
+      }
     }
+
+    const emailTrimmed = formVal.customerEmail?.trim();
+    const isDelivery = formVal.deliveryMode === 'DELIVERY';
 
     const request: CreateMerchantOrderRequest = {
       deliveryMode: formVal.deliveryMode,
       customerName: formVal.customerName.trim(),
       customerPhone: formVal.customerPhone.trim(),
-      customerEmail: undefined,
-      deliveryAddress: formVal.deliveryMode === 'DELIVERY' ? formVal.deliveryAddress?.trim() : undefined,
-      deliveryReference: formVal.deliveryMode === 'DELIVERY' ? formVal.deliveryReference?.trim() : undefined,
-      deliveryFeeAmount: formVal.deliveryMode === 'DELIVERY' ? Number(formVal.deliveryFee) || 0 : 0,
+      customerEmail: emailTrimmed ? emailTrimmed : undefined,
+      deliveryAddress: isDelivery ? formVal.deliveryAddress?.trim() : undefined,
+      deliveryReference:
+        isDelivery && formVal.deliveryReference?.trim()
+          ? formVal.deliveryReference.trim()
+          : undefined,
+      deliveryLatitude:
+        isDelivery && formVal.deliveryLatitude != null ? Number(formVal.deliveryLatitude) : undefined,
+      deliveryLongitude:
+        isDelivery && formVal.deliveryLongitude != null
+          ? Number(formVal.deliveryLongitude)
+          : undefined,
+      deliveryFeeAmount: isDelivery ? Math.max(0, Number(formVal.deliveryFee) || 0) : 0,
       paymentMethod: formVal.paymentMethod,
-      serviceDate: getOperatingDateLima(),
+      serviceDate: formVal.serviceDate || getOperatingDateLima(),
       serviceStartTime: startTime,
       serviceEndTime: endTime,
-      notes: formVal.notes ? formVal.notes.trim() : undefined,
+      notes: formVal.notes?.trim() ? formVal.notes.trim() : undefined,
       items: orderItems,
     };
 
     this.isSubmitting.set(true);
-    this.orderService.createMerchantOrder(store.id, request).subscribe({
-      next: (createdDetail) => {
-        this.isSubmitting.set(false);
-        const mappedOrder = mapDetailToMerchantOrder(createdDetail);
-        this.orderCreated.emit(mappedOrder);
-        this.resetForm();
-        this.closeModal.emit();
-      },
-      error: () => {
-        this.isSubmitting.set(false);
-      },
-    });
+    this.orderService
+      .createMerchantOrder(store.id, request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (createdDetail) => {
+          this.isSubmitting.set(false);
+          const mappedOrder = mapDetailToMerchantOrder(createdDetail);
+          this.orderCreated.emit(mappedOrder);
+          this.resetForm();
+          this.closeModal.emit();
+        },
+        error: (err) => {
+          this.isSubmitting.set(false);
+          const normalized = this.errorHandler.normalize(err);
+          this.submitError.set(normalized);
+        },
+      });
   }
 
   resetForm(): void {
     this.orderForm.reset({
       customerName: '',
       customerPhone: '',
-      channel: 'WHATSAPP',
+      customerEmail: '',
       deliveryMode: 'DELIVERY',
       deliveryAddress: '',
       deliveryReference: '',
+      deliveryLatitude: null,
+      deliveryLongitude: null,
       deliveryFee: 5.0,
+      serviceDate: getOperatingDateLima(),
       scheduledTime: this.getDefaultScheduledTime(),
+      serviceStartTime: '',
+      serviceEndTime: '',
       paymentMethod: 'YAPE',
       notes: '',
     });
     this.itemsFormArray.clear();
+    this.selectedSlotKey.set(null);
+    this.showMapPicker.set(false);
+    this.activeMobileTab.set('DATA');
+    this.submitAttempted.set(false);
+    this.submitError.set(null);
   }
 }

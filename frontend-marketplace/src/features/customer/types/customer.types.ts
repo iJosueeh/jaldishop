@@ -8,6 +8,17 @@ export interface UserProfile {
   roles: string[];
   createdAt: string;
   ownedStoreId?: string | null;
+  emailVerified?: boolean;
+  pendingEmail?: string | null;
+}
+
+export interface RequestEmailChangePayload {
+  currentPassword: string;
+  newEmail: string;
+}
+
+export interface EmailChangeStatusResponse {
+  pendingEmail: string;
 }
 
 export interface UpdateProfilePayload {

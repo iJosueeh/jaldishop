@@ -25,6 +25,7 @@ public record PromoCodeResponse(
         Instant endsAt,
         boolean active,
         boolean showInBanner,
+        boolean showInStorefront,
         String bannerText,
         Instant createdAt,
         Instant updatedAt
@@ -46,6 +47,7 @@ public record PromoCodeResponse(
                 promo.getEndsAt(),
                 promo.isActive(),
                 promo.isShowInBanner(),
+                promo.isShowInStorefront(),
                 promo.getBannerText(),
                 promo.getCreatedAt(),
                 promo.getUpdatedAt()

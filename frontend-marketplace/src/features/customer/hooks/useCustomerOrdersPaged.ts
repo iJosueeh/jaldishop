@@ -9,7 +9,7 @@ import {
 export function useCustomerOrdersPaged(params: CustomerOrderPageParams) {
   const query = useQuery({
     queryKey: ['customer', 'orders', 'paged', params],
-    queryFn: () => customerOrderService.getOrdersPaged(params),
+    queryFn: ({ signal }) => customerOrderService.getOrdersPaged(params, signal),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     retry: 1,

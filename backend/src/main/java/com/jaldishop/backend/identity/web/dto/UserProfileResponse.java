@@ -18,7 +18,8 @@ public record UserProfileResponse(
    Set<String> roles,
    Instant createdAt,
    UUID ownedStoreId,
-   boolean emailVerified
+   boolean emailVerified,
+   String pendingEmail
 ) {
     public UserProfileResponse(
             UUID id,
@@ -31,14 +32,33 @@ public record UserProfileResponse(
             Instant createdAt,
             UUID ownedStoreId
     ) {
-        this(id, email, firstName, lastName, phone, status, roles, createdAt, ownedStoreId, false);
+        this(id, email, firstName, lastName, phone, status, roles, createdAt, ownedStoreId, false, null);
+    }
+
+    public UserProfileResponse(
+            UUID id,
+            String email,
+            String firstName,
+            String lastName,
+            String phone,
+            UserStatus status,
+            Set<String> roles,
+            Instant createdAt,
+            UUID ownedStoreId,
+            boolean emailVerified
+    ) {
+        this(id, email, firstName, lastName, phone, status, roles, createdAt, ownedStoreId, emailVerified, null);
     }
 
     public static UserProfileResponse fromDomain(User user) {
-        return fromDomain(user, null);
+        return fromDomain(user, null, null);
     }
 
     public static UserProfileResponse fromDomain(User user, UUID ownedStoreId) {
+        return fromDomain(user, ownedStoreId, null);
+    }
+
+    public static UserProfileResponse fromDomain(User user, UUID ownedStoreId, String pendingEmail) {
         Set<String> roleNames = user.getRoles().stream()
                 .map(r -> r.getName().name())
                 .collect(Collectors.toSet());
@@ -53,7 +73,8 @@ public record UserProfileResponse(
                 roleNames,
                 user.getCreatedAt(),
                 ownedStoreId,
-                user.isEmailVerified()
+                user.isEmailVerified(),
+                pendingEmail
         );
     }
 }

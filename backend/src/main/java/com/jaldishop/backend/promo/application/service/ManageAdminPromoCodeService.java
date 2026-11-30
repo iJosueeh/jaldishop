@@ -58,6 +58,7 @@ public class ManageAdminPromoCodeService {
                 cmd.endsAt(),
                 cmd.active(),
                 cmd.showInBanner(),
+                false,
                 cmd.bannerText(),
                 now,
                 now
@@ -89,6 +90,7 @@ public class ManageAdminPromoCodeService {
                 cmd.endsAt(),
                 cmd.active(),
                 cmd.showInBanner(),
+                false,
                 cmd.bannerText(),
                 now
         );

@@ -1,234 +1,420 @@
 @if (isOpen()) {
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs overflow-y-auto font-sans"
+    class="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-6 bg-black/60 backdrop-blur-xs overflow-y-auto font-sans modal-backdrop"
     [class.animate-fade-in]="!isClosing()"
     [class.animate-fade-out]="isClosing()"
   >
     <div
-      class="relative w-full max-w-4xl lg:max-w-5xl bg-surface-container-lowest rounded-3xl shadow-2xl border border-outline-variant/30 flex flex-col max-h-[92vh] overflow-hidden my-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-order-modal-title"
+      class="modal-panel relative w-full sm:max-w-4xl lg:max-w-5xl bg-surface-container-lowest rounded-none sm:rounded-3xl shadow-2xl border-0 sm:border sm:border-outline-variant/40 flex flex-col h-[100dvh] sm:h-auto sm:max-h-[92vh] overflow-hidden sm:my-auto"
       [class.animate-scale-up]="!isClosing()"
       [class.modal-dialog-exit]="isClosing()"
     >
-      <!-- Cabecera Principal del Modal -->
+      <!-- Cabecera Principal -->
       <header
-        class="flex items-center justify-between px-5 sm:px-7 py-4 border-b border-outline-variant/20 bg-surface-container-low/50 shrink-0"
+        class="flex items-center justify-between gap-3 px-4 sm:px-7 py-3.5 sm:py-4 border-b border-outline-variant/30 bg-surface-container/60 shrink-0"
       >
-        <div class="flex items-center gap-3 sm:gap-3.5">
+        <div class="flex items-center gap-3 min-w-0">
           <div
-            class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-primary-container text-white flex items-center justify-center shadow-xs shrink-0"
+            class="w-10 h-10 rounded-2xl bg-primary text-on-primary flex items-center justify-center shrink-0"
           >
-            <ng-icon name="matReceiptLongOutline" class="text-[22px] sm:text-[24px]" />
+            <ng-icon name="matReceiptLongOutline" class="text-[22px]" aria-hidden="true" />
           </div>
-          <div>
-            <div class="flex items-center gap-2.5">
-              <h3 class="text-sm sm:text-base font-bold text-on-surface">Comanda Mostrador / Directa</h3>
-              <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-bold tracking-wide uppercase border border-emerald-500/20">
-                Mostrador / Local
-              </span>
-            </div>
-            <p class="text-xs text-on-surface-variant mt-0.5">Registro de comanda directa de mostrador, WhatsApp y teléfono para control de preparación y ticket de despacho</p>
+          <div class="min-w-0">
+            <h1
+              id="create-order-modal-title"
+              class="text-base sm:text-lg font-bold text-on-surface tracking-tight truncate"
+            >
+              Nuevo Pedido
+            </h1>
+            <p class="text-xs text-on-surface-variant truncate">
+              Registro directo con descuento de inventario y reserva de capacidad en vivo
+            </p>
           </div>
         </div>
+
         <button
           type="button"
           (click)="handleClose()"
-          class="w-9 h-9 rounded-full hover:bg-surface-container-high text-on-surface-variant flex items-center justify-center transition-colors cursor-pointer btn-press focus-ring"
+          [disabled]="isSubmitting()"
+          class="w-10 h-10 rounded-full hover:bg-surface-container-high text-on-surface-variant flex items-center justify-center transition-colors cursor-pointer focus-ring shrink-0 disabled:opacity-50"
           aria-label="Cerrar modal"
         >
-          <ng-icon name="matCloseOutline" class="text-[22px]" />
+          <ng-icon name="matCloseOutline" class="text-[22px]" aria-hidden="true" />
         </button>
       </header>
 
-      <!-- Banner Informativo: Registro Directo Conectado -->
-      <div class="px-5 sm:px-7 py-2.5 bg-primary/10 border-b border-primary/20 flex items-center gap-2.5 text-primary text-xs shrink-0">
-        <ng-icon name="matCheckOutline" class="text-[18px] text-primary shrink-0" />
-        <span class="font-medium">
-          <strong>Registro en vivo:</strong> Las órdenes creadas descontarán inventario atómicamente y generarán una comanda operativa en el turno.
-        </span>
-      </div>
+      <!-- Banner de Error Global del Servidor (400 / 409 / 422) sin perder datos -->
+      @if (submitError(); as apiErr) {
+        <div
+          role="alert"
+          aria-live="assertive"
+          class="mx-4 sm:mx-7 mt-3 p-3.5 rounded-2xl bg-error-container border border-error/30 text-on-error-container flex items-start gap-3 shrink-0"
+        >
+          <ng-icon name="matErrorOutline" class="text-[20px] text-error shrink-0 mt-0.5" aria-hidden="true" />
+          <div class="flex-1 min-w-0 text-xs">
+            <p class="font-bold text-on-error-container">{{ apiErr.message }}</p>
+            @if (apiErr.fieldErrors && (apiErr.fieldErrors | keyvalue).length > 0) {
+              <ul class="mt-1 list-disc list-inside space-y-0.5 text-[11px]">
+                @for (entry of apiErr.fieldErrors | keyvalue; track entry.key) {
+                  <li>{{ entry.value }}</li>
+                }
+              </ul>
+            }
+          </div>
+          <button
+            type="button"
+            (click)="submitError.set(null)"
+            class="p-1 rounded-lg hover:bg-error/10 text-on-error-container cursor-pointer shrink-0"
+            aria-label="Ocultar aviso de error"
+          >
+            <ng-icon name="matCloseOutline" class="text-[16px]" aria-hidden="true" />
+          </button>
+        </div>
+      }
 
-      <!-- Segmented Tab Control para Móviles (< lg) -->
-      <div class="lg:hidden flex items-center p-2 bg-surface-container-low/70 border-b border-outline-variant/20 gap-2 shrink-0">
+      <!-- Tabs Móviles (< lg) -->
+      <div
+        role="tablist"
+        aria-label="Secciones del pedido"
+        class="lg:hidden flex items-center p-2 bg-surface-container/70 border-b border-outline-variant/30 gap-2 shrink-0"
+      >
         <button
           type="button"
+          role="tab"
+          [attr.aria-selected]="activeMobileTab() === 'DATA'"
           (click)="setMobileTab('DATA')"
           [class.bg-surface-container-lowest]="activeMobileTab() === 'DATA'"
           [class.text-primary]="activeMobileTab() === 'DATA'"
-          [class.shadow-2xs]="activeMobileTab() === 'DATA'"
+          [class.border-outline-variant/40]="activeMobileTab() === 'DATA'"
+          [class.border-transparent]="activeMobileTab() !== 'DATA'"
           [class.text-on-surface-variant]="activeMobileTab() !== 'DATA'"
-          class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-2 cursor-pointer"
+          class="flex-1 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
         >
-          <ng-icon name="matLocationOnOutline" class="text-[18px]" />
-          <span>1. Despacho & Cliente</span>
+          <ng-icon name="matPersonOutline" class="text-[17px] shrink-0" aria-hidden="true" />
+          <span class="truncate">Datos</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          [attr.aria-selected]="activeMobileTab() === 'ITEMS'"
           (click)="setMobileTab('ITEMS')"
           [class.bg-surface-container-lowest]="activeMobileTab() === 'ITEMS'"
           [class.text-primary]="activeMobileTab() === 'ITEMS'"
-          [class.shadow-2xs]="activeMobileTab() === 'ITEMS'"
+          [class.border-outline-variant/40]="activeMobileTab() === 'ITEMS'"
+          [class.border-transparent]="activeMobileTab() !== 'ITEMS'"
           [class.text-on-surface-variant]="activeMobileTab() !== 'ITEMS'"
-          class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all text-center flex items-center justify-center gap-2 cursor-pointer"
+          class="flex-1 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
         >
-          <ng-icon name="matReceiptLongOutline" class="text-[18px]" />
-          <span>2. Comanda ({{ itemsFormArray.length }}) · S/ {{ calculateGrandTotal() | number: '1.2-2' }}</span>
+          <ng-icon name="matShoppingBagOutline" class="text-[17px] shrink-0" aria-hidden="true" />
+          <span class="truncate">Productos</span>
+          <span
+            class="px-1.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-extrabold tabular-nums shrink-0"
+          >
+            {{ itemsFormArray.length }}
+          </span>
         </button>
       </div>
 
-      <!-- Contenedor Split Responsivo -->
-      <form [formGroup]="orderForm" (ngSubmit)="onSubmit()" class="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-hidden min-h-0">
-        
-        <!-- COLUMNA IZQUIERDA (7/12 en Desktop): Despacho, Cliente & Horario -->
+      <!-- Formulario Split 2 Paneles -->
+      <form
+        [formGroup]="orderForm"
+        (ngSubmit)="onSubmit()"
+        aria-labelledby="create-order-modal-title"
+        class="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-hidden min-h-0"
+      >
+        <!-- PANEL IZQUIERDO (7/12): Cliente, Entrega, Fecha/Franja y Pago -->
         <div
           [class.hidden]="activeMobileTab() !== 'DATA'"
-          class="lg:!block lg:col-span-7 p-5 sm:p-7 overflow-y-auto space-y-5 sm:space-y-6 border-b lg:border-b-0 lg:border-r border-outline-variant/20"
+          class="lg:!block lg:col-span-7 p-4 sm:p-6 overflow-y-auto space-y-5 border-b lg:border-b-0 lg:border-r border-outline-variant/30 min-w-0 modal-scroll"
         >
-          <!-- 1. Canal de Venta Rápido -->
-          <div>
-            <label class="block text-xs font-bold text-on-surface mb-2">Canal de Recepción</label>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <button
-                type="button"
-                (click)="setChannel('WHATSAPP')"
-                [class.bg-emerald-600]="orderForm.get('channel')?.value === 'WHATSAPP'"
-                [class.text-white]="orderForm.get('channel')?.value === 'WHATSAPP'"
-                [class.border-emerald-600]="orderForm.get('channel')?.value === 'WHATSAPP'"
-                [class.bg-surface-container-low]="orderForm.get('channel')?.value !== 'WHATSAPP'"
-                [class.text-on-surface]="orderForm.get('channel')?.value !== 'WHATSAPP'"
-                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-              >
-                <ng-icon name="matChatOutline" class="text-[18px] shrink-0" />
-                <span>WhatsApp</span>
-              </button>
-              
-              <button
-                type="button"
-                (click)="setChannel('COUNTER')"
-                [class.bg-primary-container]="orderForm.get('channel')?.value === 'COUNTER'"
-                [class.text-white]="orderForm.get('channel')?.value === 'COUNTER'"
-                [class.border-primary-container]="orderForm.get('channel')?.value === 'COUNTER'"
-                [class.bg-surface-container-low]="orderForm.get('channel')?.value !== 'COUNTER'"
-                [class.text-on-surface]="orderForm.get('channel')?.value !== 'COUNTER'"
-                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-              >
-                <ng-icon name="matStorefrontOutline" class="text-[18px] shrink-0" />
-                <span>Mostrador</span>
-              </button>
+          <!-- 1. Datos del Cliente -->
+          <section aria-labelledby="section-customer" class="space-y-3">
+            <h2 id="section-customer" class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              Cliente
+            </h2>
 
-              <button
-                type="button"
-                (click)="setChannel('INSTAGRAM')"
-                [class.bg-pink-600]="orderForm.get('channel')?.value === 'INSTAGRAM'"
-                [class.text-white]="orderForm.get('channel')?.value === 'INSTAGRAM'"
-                [class.border-pink-600]="orderForm.get('channel')?.value === 'INSTAGRAM'"
-                [class.bg-surface-container-low]="orderForm.get('channel')?.value !== 'INSTAGRAM'"
-                [class.text-on-surface]="orderForm.get('channel')?.value !== 'INSTAGRAM'"
-                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-              >
-                <ng-icon name="matChatOutline" class="text-[18px] shrink-0" />
-                <span>Instagram</span>
-              </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- Nombre -->
+              <div class="min-w-0">
+                <label for="order-customer-name" class="block text-xs font-bold text-on-surface mb-1">
+                  Nombre completo <span class="text-error" aria-hidden="true">*</span>
+                </label>
+                <div class="relative">
+                  <ng-icon
+                    name="matPersonOutline"
+                    class="absolute left-3 top-3 text-on-surface-variant text-[19px]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    #customerNameInput
+                    id="order-customer-name"
+                    type="text"
+                    formControlName="customerName"
+                    autocomplete="name"
+                    placeholder="Ej. Valeria Ramos"
+                    [attr.aria-invalid]="shouldShowError('customerName') || !!getFieldServerError('customerName')"
+                    [attr.aria-describedby]="shouldShowError('customerName') ? 'error-customer-name' : null"
+                    [class.border-error]="shouldShowError('customerName') || !!getFieldServerError('customerName')"
+                    class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
+                  />
+                </div>
+                @if (shouldShowError('customerName') || getFieldServerError('customerName')) {
+                  <p id="error-customer-name" role="alert" class="text-[11px] font-medium text-error mt-1">
+                    @if (getFieldServerError('customerName')) {
+                      {{ getFieldServerError('customerName') }}
+                    } @else if (orderForm.get('customerName')?.hasError('required')) {
+                      El nombre del cliente es obligatorio.
+                    } @else if (orderForm.get('customerName')?.hasError('maxlength')) {
+                      Máximo 200 caracteres.
+                    } @else {
+                      Ingresa al menos 2 caracteres.
+                    }
+                  </p>
+                }
+              </div>
 
-              <button
-                type="button"
-                (click)="setChannel('WEB_STORE')"
-                [class.bg-indigo-600]="orderForm.get('channel')?.value === 'WEB_STORE'"
-                [class.text-white]="orderForm.get('channel')?.value === 'WEB_STORE'"
-                [class.border-indigo-600]="orderForm.get('channel')?.value === 'WEB_STORE'"
-                [class.bg-surface-container-low]="orderForm.get('channel')?.value !== 'WEB_STORE'"
-                [class.text-on-surface]="orderForm.get('channel')?.value !== 'WEB_STORE'"
-                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-              >
-                <ng-icon name="matShoppingBagOutline" class="text-[18px] shrink-0" />
-                <span>Tienda Web</span>
-              </button>
+              <!-- Teléfono -->
+              <div class="min-w-0">
+                <label for="order-customer-phone" class="block text-xs font-bold text-on-surface mb-1">
+                  Teléfono / WhatsApp <span class="text-error" aria-hidden="true">*</span>
+                </label>
+                <div class="relative">
+                  <ng-icon
+                    name="matCallOutline"
+                    class="absolute left-3 top-3 text-on-surface-variant text-[19px]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="order-customer-phone"
+                    type="tel"
+                    formControlName="customerPhone"
+                    autocomplete="tel"
+                    inputmode="tel"
+                    maxlength="16"
+                    placeholder="Ej. 987654321 o +51987654321"
+                    [attr.aria-invalid]="shouldShowError('customerPhone') || !!getFieldServerError('customerPhone')"
+                    [attr.aria-describedby]="shouldShowError('customerPhone') ? 'error-customer-phone' : 'hint-customer-phone'"
+                    [class.border-error]="shouldShowError('customerPhone') || !!getFieldServerError('customerPhone')"
+                    class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface tabular-nums outline-none transition-colors"
+                  />
+                </div>
+                <span id="hint-customer-phone" class="sr-only">Entre 9 y 15 dígitos, con prefijo + opcional.</span>
+                @if (shouldShowError('customerPhone') || getFieldServerError('customerPhone')) {
+                  <p id="error-customer-phone" role="alert" class="text-[11px] font-medium text-error mt-1">
+                    @if (getFieldServerError('customerPhone')) {
+                      {{ getFieldServerError('customerPhone') }}
+                    } @else if (orderForm.get('customerPhone')?.hasError('required')) {
+                      El teléfono es obligatorio.
+                    } @else {
+                      Ingresa entre 9 y 15 dígitos numéricos (prefijo + opcional).
+                    }
+                  </p>
+                }
+              </div>
             </div>
-          </div>
 
-          <!-- 2. Modalidad de Entrega (Delivery / Recojo) -->
-          <div>
-            <label class="block text-xs font-bold text-on-surface mb-2">Modalidad de Despacho</label>
-            <div class="flex items-center gap-2.5 mb-3.5">
+            <!-- Email Opcional -->
+            <div class="min-w-0">
+              <label for="order-customer-email" class="block text-xs font-bold text-on-surface mb-1">
+                Correo electrónico (opcional)
+              </label>
+              <div class="relative">
+                <ng-icon
+                  name="matMailOutline"
+                  class="absolute left-3 top-3 text-on-surface-variant text-[19px]"
+                  aria-hidden="true"
+                />
+                <input
+                  id="order-customer-email"
+                  type="email"
+                  formControlName="customerEmail"
+                  autocomplete="email"
+                  placeholder="cliente@correo.com"
+                  [attr.aria-invalid]="shouldShowError('customerEmail') || !!getFieldServerError('customerEmail')"
+                  [attr.aria-describedby]="shouldShowError('customerEmail') ? 'error-customer-email' : null"
+                  [class.border-error]="shouldShowError('customerEmail') || !!getFieldServerError('customerEmail')"
+                  class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
+                />
+              </div>
+              @if (shouldShowError('customerEmail') || getFieldServerError('customerEmail')) {
+                <p id="error-customer-email" role="alert" class="text-[11px] font-medium text-error mt-1">
+                  {{ getFieldServerError('customerEmail') || 'Ingresa un correo electrónico válido (ej. nombre@dominio.com).' }}
+                </p>
+              }
+            </div>
+          </section>
+
+          <!-- 2. Modalidad de Entrega -->
+          <section aria-labelledby="section-delivery" class="space-y-3 pt-2 border-t border-outline-variant/25">
+            <h2 id="section-delivery" class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              Entrega
+            </h2>
+
+            <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-labelledby="section-delivery">
               <button
                 type="button"
+                role="radio"
+                [attr.aria-checked]="currentDeliveryMode() === 'DELIVERY'"
                 (click)="onDeliveryModeChange('DELIVERY')"
-                [class.bg-primary-container]="orderForm.get('deliveryMode')?.value === 'DELIVERY'"
-                [class.text-white]="orderForm.get('deliveryMode')?.value === 'DELIVERY'"
-                [class.bg-surface-container-low]="orderForm.get('deliveryMode')?.value !== 'DELIVERY'"
-                [class.text-on-surface]="orderForm.get('deliveryMode')?.value !== 'DELIVERY'"
-                class="flex-1 flex items-center justify-center gap-2.5 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer border border-outline-variant/30 shadow-2xs"
+                [class.bg-primary]="currentDeliveryMode() === 'DELIVERY'"
+                [class.text-on-primary]="currentDeliveryMode() === 'DELIVERY'"
+                [class.border-primary]="currentDeliveryMode() === 'DELIVERY'"
+                [class.bg-surface-container]="currentDeliveryMode() !== 'DELIVERY'"
+                [class.text-on-surface]="currentDeliveryMode() !== 'DELIVERY'"
+                [class.border-outline-variant]="currentDeliveryMode() !== 'DELIVERY'"
+                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-colors cursor-pointer"
               >
-                <ng-icon name="matTwoWheelerOutline" class="text-[20px] shrink-0" />
-                <span>Envío por Delivery</span>
+                <ng-icon name="matTwoWheelerOutline" class="text-[19px] shrink-0" aria-hidden="true" />
+                <span>Delivery</span>
               </button>
-              
+
               <button
                 type="button"
+                role="radio"
+                [attr.aria-checked]="currentDeliveryMode() === 'PICKUP'"
                 (click)="onDeliveryModeChange('PICKUP')"
-                [class.bg-primary-container]="orderForm.get('deliveryMode')?.value === 'PICKUP'"
-                [class.text-white]="orderForm.get('deliveryMode')?.value === 'PICKUP'"
-                [class.bg-surface-container-low]="orderForm.get('deliveryMode')?.value !== 'PICKUP'"
-                [class.text-on-surface]="orderForm.get('deliveryMode')?.value !== 'PICKUP'"
-                class="flex-1 flex items-center justify-center gap-2.5 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer border border-outline-variant/30 shadow-2xs"
+                [class.bg-primary]="currentDeliveryMode() === 'PICKUP'"
+                [class.text-on-primary]="currentDeliveryMode() === 'PICKUP'"
+                [class.border-primary]="currentDeliveryMode() === 'PICKUP'"
+                [class.bg-surface-container]="currentDeliveryMode() !== 'PICKUP'"
+                [class.text-on-surface]="currentDeliveryMode() !== 'PICKUP'"
+                [class.border-outline-variant]="currentDeliveryMode() !== 'PICKUP'"
+                class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-colors cursor-pointer"
               >
-                <ng-icon name="matStorefrontOutline" class="text-[20px] shrink-0" />
+                <ng-icon name="matStorefrontOutline" class="text-[19px] shrink-0" aria-hidden="true" />
                 <span>Recojo en Local</span>
               </button>
             </div>
 
-            @if (orderForm.get('deliveryMode')?.value === 'DELIVERY') {
-              <div class="space-y-3.5 p-4 rounded-2xl bg-surface-container-low/40 border border-outline-variant/30 animate-in fade-in">
-                <div>
-                  <label class="block text-xs font-bold text-on-surface mb-1.5">Dirección de Entrega *</label>
+            @if (currentDeliveryMode() === 'DELIVERY') {
+              <div class="space-y-3 p-3.5 rounded-2xl bg-surface-container/60 border border-outline-variant/40">
+                <div class="min-w-0">
+                  <label for="order-delivery-address" class="block text-xs font-bold text-on-surface mb-1">
+                    Dirección de entrega <span class="text-error" aria-hidden="true">*</span>
+                  </label>
                   <div class="relative">
-                    <ng-icon name="matLocationOnOutline" class="absolute left-3.5 top-3 text-on-surface-variant text-[20px]" />
+                    <ng-icon
+                      name="matLocationOnOutline"
+                      class="absolute left-3 top-3 text-on-surface-variant text-[19px]"
+                      aria-hidden="true"
+                    />
                     <input
+                      id="order-delivery-address"
                       type="text"
                       formControlName="deliveryAddress"
+                      autocomplete="street-address"
                       placeholder="Ej. Av. José Pardo 450, Miraflores"
-                      class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface outline-none transition-all shadow-2xs"
+                      [attr.aria-invalid]="shouldShowError('deliveryAddress') || !!getFieldServerError('deliveryAddress')"
+                      [attr.aria-describedby]="shouldShowError('deliveryAddress') ? 'error-delivery-address' : null"
+                      [class.border-error]="shouldShowError('deliveryAddress') || !!getFieldServerError('deliveryAddress')"
+                      class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
                     />
                   </div>
+                  @if (shouldShowError('deliveryAddress') || getFieldServerError('deliveryAddress')) {
+                    <p id="error-delivery-address" role="alert" class="text-[11px] font-medium text-error mt-1">
+                      {{ getFieldServerError('deliveryAddress') || 'La dirección es obligatoria para envío por delivery.' }}
+                    </p>
+                  }
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label class="block text-xs font-bold text-on-surface mb-1.5">Referencia / Dpto</label>
+                  <div class="min-w-0">
+                    <label for="order-delivery-reference" class="block text-xs font-bold text-on-surface mb-1">
+                      Referencia / Dpto
+                    </label>
                     <input
+                      id="order-delivery-reference"
                       type="text"
                       formControlName="deliveryReference"
-                      placeholder="Ej. Dpto 802, Vivanda"
-                      class="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface outline-none transition-all shadow-2xs"
+                      placeholder="Ej. Dpto 802, frente a parque"
+                      class="w-full px-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
                     />
                   </div>
-                  <div>
-                    <label class="block text-xs font-bold text-on-surface mb-1.5">Costo de Envío</label>
-                    <div class="relative">
-                      <span class="absolute left-3.5 top-2.5 text-xs text-on-surface-variant font-bold">S/</span>
-                      <input
-                        type="number"
-                        formControlName="deliveryFee"
-                        min="0"
-                        step="0.5"
-                        class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface font-bold outline-none transition-all shadow-2xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                    </div>
+
+                  <div class="min-w-0">
+                    <label for="order-delivery-fee" class="block text-xs font-bold text-on-surface mb-1">
+                      Costo de envío (S/)
+                    </label>
+                    <input
+                      id="order-delivery-fee"
+                      type="number"
+                      formControlName="deliveryFee"
+                      min="0"
+                      step="0.5"
+                      inputmode="decimal"
+                      [attr.aria-invalid]="shouldShowError('deliveryFee')"
+                      [attr.aria-describedby]="shouldShowError('deliveryFee') ? 'error-delivery-fee' : null"
+                      [class.border-error]="shouldShowError('deliveryFee')"
+                      class="w-full px-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm font-bold text-on-surface tabular-nums outline-none transition-colors"
+                    />
+                    @if (shouldShowError('deliveryFee')) {
+                      <p id="error-delivery-fee" role="alert" class="text-[11px] font-medium text-error mt-1">
+                        El costo de envío no puede ser negativo.
+                      </p>
+                    }
                   </div>
+                </div>
+
+                <!-- Mapa Opcional Lazy-Loaded -->
+                <div>
+                  <button
+                    type="button"
+                    (click)="toggleMapPicker()"
+                    [attr.aria-expanded]="showMapPicker()"
+                    class="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:text-primary-hover cursor-pointer"
+                  >
+                    <ng-icon name="matMapOutline" class="text-[16px]" aria-hidden="true" />
+                    <span>
+                      @if (deliveryLatValue() != null && deliveryLngValue() != null) {
+                        Coordenadas fijadas ({{ deliveryLatValue() }}, {{ deliveryLngValue() }})
+                      } @else {
+                        Ubicar coordenadas en mapa (opcional)
+                      }
+                    </span>
+                    <ng-icon
+                      [name]="showMapPicker() ? 'matKeyboardArrowUpOutline' : 'matKeyboardArrowDownOutline'"
+                      class="text-[16px]"
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  @if (showMapPicker()) {
+                    <div class="mt-2.5 rounded-xl overflow-hidden border border-outline-variant">
+                      @defer (when showMapPicker()) {
+                        <app-location-picker-map
+                          [latitude]="deliveryLatValue()"
+                          [longitude]="deliveryLngValue()"
+                          [initialSearchQuery]="orderForm.get('deliveryAddress')?.value"
+                          (coordinatesChange)="onMapCoordinatesChange($event)"
+                          (addressSelected)="onMapAddressSelected($event)"
+                        />
+                      } @placeholder {
+                        <div class="h-48 bg-surface-container flex items-center justify-center text-xs text-on-surface-variant">
+                          Cargando mapa...
+                        </div>
+                      }
+                    </div>
+                  }
                 </div>
               </div>
             }
-          </div>
+          </section>
 
-          <!-- 3. Horario Programado de Despacho Operativo -->
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <label class="text-xs font-bold text-on-surface">Horario Estimado de Despacho</label>
+          <!-- 3. Fecha y Franja Horaria (Capacidad Real) -->
+          <section aria-labelledby="section-schedule" class="space-y-3 pt-2 border-t border-outline-variant/25">
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="section-schedule" class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                Fecha y Franja Horaria
+              </h2>
               @if (scheduledTimeRelativeText()) {
                 <span
-                  class="text-[11px] font-bold px-2 py-0.5 rounded-full transition-colors"
-                  [class.bg-primary-container/10]="!scheduledTimeRelativeText().includes('anterior')"
-                  [class.text-primary-container]="!scheduledTimeRelativeText().includes('anterior')"
+                  class="text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums"
+                  [class.bg-primary-fixed]="!scheduledTimeRelativeText().includes('anterior')"
+                  [class.text-on-primary-fixed]="!scheduledTimeRelativeText().includes('anterior')"
                   [class.bg-error-container]="scheduledTimeRelativeText().includes('anterior')"
                   [class.text-on-error-container]="scheduledTimeRelativeText().includes('anterior')"
                 >
@@ -237,217 +423,268 @@
               }
             </div>
 
-            <!-- Selector Central Ergonómico con Steppers (-15m / +15m) y Click Completo -->
-            <div class="flex items-center gap-2 mb-2">
-              <button
-                type="button"
-                (click)="adjustScheduledTime(-15)"
-                title="Restar 15 minutos"
-                class="px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-high active:scale-95 text-on-surface border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shrink-0 shadow-2xs"
-              >
-                <ng-icon name="matRemoveOutline" class="text-[15px]" />
-                <span>15m</span>
-              </button>
-
-              <div
-                (click)="scheduledTimeInput.showPicker()"
-                class="flex-1 flex items-center justify-between px-3.5 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant/40 hover:border-primary focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all cursor-pointer shadow-2xs"
-              >
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <ng-icon name="matTimerOutline" class="text-primary-container text-[18px] shrink-0" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label for="order-service-date" class="block text-xs font-bold text-on-surface mb-1">
+                  Fecha de servicio <span class="text-error" aria-hidden="true">*</span>
+                </label>
+                <div class="relative">
+                  <ng-icon
+                    name="matCalendarTodayOutline"
+                    class="absolute left-3 top-3 text-on-surface-variant text-[18px]"
+                    aria-hidden="true"
+                  />
                   <input
-                    #scheduledTimeInput
-                    type="time"
-                    formControlName="scheduledTime"
-                    class="bg-transparent text-xs sm:text-sm font-black text-on-surface outline-none cursor-pointer [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
+                    id="order-service-date"
+                    type="date"
+                    formControlName="serviceDate"
+                    [min]="todayOperatingDate"
+                    (change)="onServiceDateChange($event)"
+                    class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface tabular-nums outline-none transition-colors"
                   />
                 </div>
-                <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider hidden sm:inline-block">
-                  Clic para cambiar
-                </span>
               </div>
 
-              <button
-                type="button"
-                (click)="adjustScheduledTime(15)"
-                title="Sumar 15 minutos"
-                class="px-3 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-high active:scale-95 text-on-surface border border-outline-variant/30 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 shrink-0 shadow-2xs"
-              >
-                <ng-icon name="matAddOutline" class="text-[15px]" />
-                <span>15m</span>
-              </button>
-            </div>
-
-            <!-- Atajos Rápidos de Preparación Operativa -->
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-bold uppercase text-on-surface-variant tracking-wider mr-1">
-                Atajos:
-              </span>
-              <button
-                type="button"
-                (click)="setQuickTime(15)"
-                class="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-primary-container hover:text-white text-[11px] font-bold text-on-surface transition-all cursor-pointer active:scale-95"
-              >
-                +15 min
-              </button>
-              <button
-                type="button"
-                (click)="setQuickTime(30)"
-                class="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-primary-container hover:text-white text-[11px] font-bold text-on-surface transition-all cursor-pointer active:scale-95"
-              >
-                +30 min
-              </button>
-              <button
-                type="button"
-                (click)="setQuickTime(45)"
-                class="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-primary-container hover:text-white text-[11px] font-bold text-on-surface transition-all cursor-pointer active:scale-95"
-              >
-                +45 min
-              </button>
-              <button
-                type="button"
-                (click)="setQuickTime(60)"
-                class="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-primary-container hover:text-white text-[11px] font-bold text-on-surface transition-all cursor-pointer active:scale-95"
-              >
-                +1 hora
-              </button>
-              <button
-                type="button"
-                (click)="setQuickTime(120)"
-                class="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-primary-container hover:text-white text-[11px] font-bold text-on-surface transition-all cursor-pointer active:scale-95"
-              >
-                +2 horas
-              </button>
-            </div>
-          </div>
-
-          <!-- 4. Datos del Cliente -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label class="block text-xs font-bold text-on-surface mb-1.5">Nombre del Cliente *</label>
-              <div class="relative">
-                <ng-icon name="matPersonOutline" class="absolute left-3.5 top-3 text-on-surface-variant text-[20px]" />
-                <input
-                  type="text"
-                  formControlName="customerName"
-                  placeholder="Ej. Valeria Ramos"
-                  class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface outline-none transition-all shadow-2xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-bold text-on-surface mb-1.5">Teléfono / WhatsApp *</label>
-              <div class="relative">
-                <ng-icon name="matCallOutline" class="absolute left-3.5 top-3 text-on-surface-variant text-[20px]" />
-                <input
-                  type="tel"
-                  formControlName="customerPhone"
-                  placeholder="Ej. 984552109"
-                  maxlength="9"
-                  inputmode="numeric"
-                  class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface font-mono outline-none transition-all shadow-2xs"
-                  [class.border-error]="orderForm.get('customerPhone')?.touched && orderForm.get('customerPhone')?.invalid"
-                />
-              </div>
-              @if (orderForm.get('customerPhone')?.touched && orderForm.get('customerPhone')?.invalid) {
-                <span class="text-[11px] text-error mt-1 block">
-                  @if (orderForm.get('customerPhone')?.hasError('required')) {
-                    El teléfono es obligatorio.
-                  } @else {
-                    Debe ser un número celular de 9 dígitos (iniciando con 9).
-                  }
-                </span>
+              @if (!hasConfiguredSlots() && !isDateClosed()) {
+                <div class="min-w-0">
+                  <label for="order-scheduled-time" class="block text-xs font-bold text-on-surface mb-1">
+                    Hora estimada <span class="text-error" aria-hidden="true">*</span>
+                  </label>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      (click)="adjustScheduledTime(-15)"
+                      class="px-2.5 py-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant text-xs font-bold text-on-surface cursor-pointer shrink-0"
+                      aria-label="Restar 15 minutos"
+                    >
+                      -15m
+                    </button>
+                    <input
+                      id="order-scheduled-time"
+                      type="time"
+                      formControlName="scheduledTime"
+                      class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm font-bold text-on-surface tabular-nums outline-none transition-colors"
+                    />
+                    <button
+                      type="button"
+                      (click)="adjustScheduledTime(15)"
+                      class="px-2.5 py-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant text-xs font-bold text-on-surface cursor-pointer shrink-0"
+                      aria-label="Sumar 15 minutos"
+                    >
+                      +15m
+                    </button>
+                  </div>
+                </div>
               }
             </div>
-          </div>
 
-          <!-- 5. Observaciones Especiales -->
-          <div>
-            <label class="block text-xs font-bold text-on-surface mb-1.5">Notas especiales de preparación (Opcional)</label>
-            <input
-              type="text"
-              formControlName="notes"
-              placeholder="Ej. Sin cubiertos descartables · Enviar con dedicatoria"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 focus:border-primary text-xs text-on-surface outline-none transition-all shadow-2xs"
-            />
-          </div>
+            <!-- Estado de Capacidad Real -->
+            @if (isLoadingCapacity()) {
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-busy="true" aria-label="Cargando franjas horarias">
+                <div class="h-12 rounded-xl bg-surface-container animate-pulse"></div>
+                <div class="h-12 rounded-xl bg-surface-container animate-pulse"></div>
+                <div class="h-12 rounded-xl bg-surface-container animate-pulse hidden sm:block"></div>
+              </div>
+            } @else if (capacityError()) {
+              <div
+                role="alert"
+                class="p-3 rounded-xl bg-secondary-container/50 border border-secondary/30 text-xs text-on-secondary-container flex items-center justify-between gap-2"
+              >
+                <span>No se pudo consultar disponibilidad ({{ capacityError() }}). Puedes ingresar hora manual.</span>
+                <button
+                  type="button"
+                  (click)="retryLoadCapacity()"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs font-bold text-on-surface cursor-pointer shrink-0"
+                >
+                  <ng-icon name="matRefreshOutline" class="text-[14px]" aria-hidden="true" />
+                  <span>Reintentar</span>
+                </button>
+              </div>
+            } @else if (isDateClosed()) {
+              <div
+                role="alert"
+                class="p-3 rounded-xl bg-error-container border border-error/30 text-xs text-on-error-container flex items-center gap-2"
+              >
+                <ng-icon name="matErrorOutline" class="text-[18px] text-error shrink-0" aria-hidden="true" />
+                <span class="font-semibold">
+                  Tienda cerrada por excepción para esta fecha. Selecciona otra fecha de servicio.
+                </span>
+              </div>
+            } @else if (hasConfiguredSlots()) {
+              <div class="space-y-1.5">
+                <span class="block text-xs font-bold text-on-surface">Franjas disponibles</span>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  @for (slot of capacitySlots(); track getSlotKey(slot)) {
+                    @let isSelected = selectedSlotKey() === getSlotKey(slot);
+                    @let isFull = slot.availableCapacity <= 0;
+                    <button
+                      type="button"
+                      [disabled]="isFull"
+                      (click)="selectCapacitySlot(slot)"
+                      [attr.aria-pressed]="isSelected"
+                      [class.bg-primary]="isSelected"
+                      [class.text-on-primary]="isSelected"
+                      [class.border-primary]="isSelected"
+                      [class.bg-surface-container-lowest]="!isSelected && !isFull"
+                      [class.text-on-surface]="!isSelected && !isFull"
+                      [class.border-outline-variant]="!isSelected"
+                      [class.opacity-50]="isFull"
+                      [class.cursor-not-allowed]="isFull"
+                      class="p-2.5 rounded-xl border text-left transition-colors cursor-pointer"
+                    >
+                      <div class="text-xs font-bold tabular-nums">
+                        {{ formatSlotTime(slot.startTime) }} - {{ formatSlotTime(slot.endTime) }}
+                      </div>
+                      <div
+                        class="text-[11px] tabular-nums mt-0.5"
+                        [class.text-on-primary]="isSelected"
+                        [class.text-on-surface-variant]="!isSelected && !isFull"
+                        [class.text-error]="isFull"
+                      >
+                        @if (isFull) {
+                          Sin cupos
+                        } @else {
+                          {{ slot.availableCapacity }} {{ slot.availableCapacity === 1 ? 'cupo' : 'cupos' }}
+                        }
+                      </div>
+                    </button>
+                  }
+                </div>
+              </div>
+            } @else {
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] font-bold text-on-surface-variant mr-1">Atajos:</span>
+                @for (mins of [15, 30, 45, 60, 120]; track mins) {
+                  <button
+                    type="button"
+                    (click)="setQuickTime(mins)"
+                    class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary text-[11px] font-bold text-on-surface transition-colors cursor-pointer"
+                  >
+                    +{{ mins >= 60 ? (mins / 60) + ' h' : mins + ' min' }}
+                  </button>
+                }
+              </div>
+            }
+          </section>
 
-          <!-- Botón de avance hacia la Comanda en Móvil -->
-          <div class="lg:hidden pt-3">
+          <!-- 4. Método de Pago y Notas -->
+          <section aria-labelledby="section-payment" class="space-y-3 pt-2 border-t border-outline-variant/25">
+            <h2 id="section-payment" class="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              Pago y Notas
+            </h2>
+
+            <div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="section-payment">
+              @for (pm of paymentMethodOptions; track pm.value) {
+                @let activePm = currentPaymentMethod() === pm.value;
+                <button
+                  type="button"
+                  role="radio"
+                  [attr.aria-checked]="activePm"
+                  (click)="setPaymentMethod(pm.value)"
+                  [class.bg-primary]="activePm"
+                  [class.text-on-primary]="activePm"
+                  [class.border-primary]="activePm"
+                  [class.bg-surface-container-lowest]="!activePm"
+                  [class.text-on-surface]="!activePm"
+                  [class.border-outline-variant]="!activePm"
+                  class="px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {{ pm.label }}
+                </button>
+              }
+            </div>
+
+            <div class="min-w-0">
+              <label for="order-notes" class="block text-xs font-bold text-on-surface mb-1">
+                Notas de preparación (opcional)
+              </label>
+              <input
+                id="order-notes"
+                type="text"
+                formControlName="notes"
+                placeholder="Ej. Sin cubiertos descartables, enviar con dedicatoria"
+                class="w-full px-3 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
+              />
+            </div>
+          </section>
+
+          <!-- Botón Móvil para avanzar a Productos -->
+          <div class="lg:hidden pt-1 pb-2">
             <button
               type="button"
               (click)="setMobileTab('ITEMS')"
-              class="w-full py-3 px-4 rounded-2xl bg-primary text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-98 transition-all"
+              class="w-full py-3 px-4 rounded-xl bg-primary text-on-primary font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Continuar a Comanda de Productos</span>
-              <ng-icon name="matReceiptLongOutline" class="text-[18px]" />
+              <span>Continuar a Productos ({{ itemsFormArray.length }})</span>
+              <ng-icon name="matShoppingBagOutline" class="text-[18px]" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        <!-- COLUMNA DERECHA (5/12 en Desktop): Resumen de Pedido y Despacho con Combobox de Búsqueda -->
+        <!-- PANEL DERECHO (5/12): Buscador, Carrito Editable y Resumen -->
         <div
           [class.hidden]="activeMobileTab() !== 'ITEMS'"
-          class="lg:!flex lg:col-span-5 p-5 sm:p-7 bg-surface-container-low/40 flex-col justify-between overflow-hidden rounded-b-3xl lg:rounded-bl-none lg:rounded-r-3xl"
+          class="lg:!flex lg:col-span-5 p-4 sm:p-6 bg-surface-container/50 flex-col justify-between overflow-hidden min-w-0"
         >
           <div class="flex flex-col flex-1 min-h-0">
-            <!-- Header del Ticket -->
-            <div class="flex items-center justify-between pb-3 border-b border-outline-variant/20 mb-3">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-on-surface uppercase tracking-wider">Productos en Comanda</span>
-                <span class="px-2 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-extrabold text-[11px]">
-                  {{ itemsFormArray.length }} {{ itemsFormArray.length === 1 ? 'ítem' : 'ítems' }} · {{ calculateTotalUnits() }} unid.
-                </span>
-              </div>
-              <span class="text-[11px] text-on-surface-variant">Ticket en vivo</span>
+            <!-- Header del Carrito -->
+            <div class="flex items-center justify-between pb-2.5 border-b border-outline-variant/30 mb-3 gap-2">
+              <h2 class="text-xs font-bold text-on-surface uppercase tracking-wider">
+                Productos
+              </h2>
+              <span class="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-bold text-[11px] tabular-nums">
+                {{ itemsFormArray.length }} {{ itemsFormArray.length === 1 ? 'ítem' : 'ítems' }} · {{ totalUnits() }} unid.
+              </span>
             </div>
 
-            <!-- Buscador y Selector Inteligente de Productos (Combobox Filtrado) -->
-            <div class="relative mb-3">
+            <!-- Buscador Instantáneo -->
+            <search class="relative mb-3">
+              <label for="order-product-search" class="sr-only">Buscar producto o variante del catálogo</label>
               <div class="relative flex items-center">
-                <ng-icon name="matSearchOutline" class="absolute left-3 text-on-surface-variant text-[18px]" />
+                <ng-icon
+                  name="matSearchOutline"
+                  class="absolute left-3 text-on-surface-variant text-[18px]"
+                  aria-hidden="true"
+                />
                 <input
-                  type="text"
+                  id="order-product-search"
+                  type="search"
                   [value]="productSearchQuery()"
                   (input)="onSearchInput($event)"
                   (focus)="onSearchFocus()"
                   (blur)="onSearchBlur()"
-                  placeholder="Escribe para buscar artículo o producto..."
+                  placeholder="Buscar producto, variante o SKU..."
                   autocomplete="off"
-                  class="w-full pl-9 pr-22 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant/40 focus:border-primary text-xs font-bold text-on-surface outline-none shadow-2xs transition-all"
+                  class="w-full pl-9 pr-24 py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant focus:border-primary text-base sm:text-sm text-on-surface outline-none transition-colors"
                 />
                 <button
                   type="button"
                   (click)="addCustomItem()"
-                  class="absolute right-1 px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-container transition-colors cursor-pointer"
+                  class="absolute right-1.5 px-2.5 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold hover:bg-primary-hover transition-colors cursor-pointer"
                 >
                   + Agregar
                 </button>
               </div>
 
-              <!-- Dropdown de sugerencias filtradas (máximo 4 sugerencias) -->
               @if (isSearchDropdownOpen()) {
                 @if (filteredCatalogProducts().length > 0) {
                   <div
-                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl shadow-xl p-1.5 space-y-1 animate-in fade-in duration-100"
+                    role="listbox"
+                    aria-label="Resultados del catálogo"
+                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-lg p-1.5 space-y-1 max-h-60 overflow-y-auto modal-scroll"
                   >
-                    <div class="px-2 py-0.5 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
-                      Sugerencias del catálogo ({{ filteredCatalogProducts().length }}):
-                    </div>
                     @for (prod of filteredCatalogProducts(); track prod.id) {
                       <button
                         type="button"
-                        (mousedown)="selectProductFromSearch(prod)"
-                        class="w-full px-2.5 py-1.5 rounded-xl text-left hover:bg-surface-container-high transition-colors flex items-center justify-between gap-2 cursor-pointer group"
+                        role="option"
+                        (mousedown)="selectProductFromSearch(prod, $event)"
+                        class="w-full px-3 py-2 rounded-xl text-left hover:bg-surface-container transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        <div class="truncate">
-                          <span class="text-xs font-bold text-on-surface group-hover:text-primary">{{ prod.name }}</span>
-                          <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant font-medium">
-                            {{ prod.category }}
-                          </span>
+                        <div class="min-w-0 flex-1">
+                          <span class="text-xs font-bold text-on-surface block truncate">{{ prod.name }}</span>
+                          <span class="text-[11px] text-on-surface-variant">{{ prod.category }}</span>
                         </div>
-                        <span class="text-xs font-extrabold text-primary shrink-0">
+                        <span class="text-xs font-extrabold text-primary tabular-nums shrink-0">
                           S/ {{ prod.price | number: '1.2-2' }}
                         </span>
                       </button>
@@ -455,167 +692,136 @@
                   </div>
                 } @else if (catalogProducts().length === 0) {
                   <div
-                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl shadow-xl p-3 text-center space-y-1 animate-in fade-in duration-100"
+                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-lg p-3 text-center"
                   >
-                    <p class="text-xs font-bold text-on-surface">Sin productos en catálogo</p>
-                    <p class="text-[11px] text-on-surface-variant">Tu tienda no tiene productos activos registrados aún.</p>
+                    <p class="text-xs font-bold text-on-surface">Sin productos activos en catálogo</p>
                   </div>
-                } @else if (productSearchQuery().trim().length > 0) {
+                } @else {
                   <div
-                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl shadow-xl p-3 text-center space-y-1 animate-in fade-in duration-100"
+                    class="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-lg p-3 text-center"
                   >
-                    <p class="text-xs font-medium text-on-surface-variant">No se encontraron productos para "{{ productSearchQuery() }}"</p>
+                    <p class="text-xs text-on-surface-variant">
+                      Sin resultados para "{{ productSearchQuery() }}"
+                    </p>
                   </div>
                 }
               }
-            </div>
+            </search>
 
-            <!-- Lista Optimizada con Scroll para Múltiples Ítems de la Comanda -->
-            <div formArrayName="items" class="flex-1 overflow-y-auto overflow-x-hidden space-y-2 pr-1 min-h-[150px] max-h-[250px] sm:max-h-[300px]">
+            <!-- Lista Editable de Ítems -->
+            <div
+              formArrayName="items"
+              class="flex-1 overflow-y-auto overflow-x-hidden space-y-2 pr-1 min-h-[140px] modal-scroll"
+            >
               @if (itemsFormArray.length === 0) {
-                <div class="p-6 rounded-2xl border border-dashed border-outline-variant/40 bg-surface-container-lowest text-center flex flex-col items-center justify-center gap-2 h-full">
-                  <ng-icon name="matShoppingBagOutline" class="text-3xl text-on-surface-variant/60" />
-                  <p class="text-xs font-semibold text-on-surface">No has agregado productos a la comanda</p>
-                  <p class="text-[11px] text-on-surface-variant max-w-[260px]">
-                    Busca en tu catálogo superior y selecciona los productos que solicitó el cliente.
+                <div
+                  class="p-6 rounded-2xl border border-dashed border-outline-variant bg-surface-container-lowest text-center flex flex-col items-center justify-center gap-2 h-full"
+                >
+                  <ng-icon name="matShoppingBagOutline" class="text-3xl text-on-surface-variant/60" aria-hidden="true" />
+                  <p class="text-xs font-bold text-on-surface">Tu comanda está vacía</p>
+                  <p class="text-[11px] text-on-surface-variant max-w-[240px]">
+                    Usa el buscador superior para agregar productos o variantes del catálogo.
                   </p>
                 </div>
               }
-              @for (item of itemsFormArray.controls; track $index; let idx = $index) {
-                <div [formGroupName]="idx" class="p-2.5 sm:p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 hover:border-outline-variant/60 shadow-2xs transition-all flex items-center justify-between gap-2.5 overflow-hidden">
-                  <!-- Nombre del Producto y Precio Unitario -->
+
+              @for (item of itemsFormArray.controls; track item.get('variantId')?.value || $index; let idx = $index) {
+                @let isJustAdded = recentlyAddedVariantId() === item.get('variantId')?.value;
+                <div
+                  [formGroupName]="idx"
+                  [class.border-primary]="isJustAdded"
+                  [class.bg-primary-fixed/20]="isJustAdded"
+                  class="p-2.5 sm:p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant transition-colors flex items-center justify-between gap-2 min-w-0"
+                >
                   <div class="flex-1 min-w-0">
                     <span class="text-xs font-bold text-on-surface truncate block" [title]="item.get('name')?.value">
                       {{ item.get('name')?.value }}
                     </span>
-                    <span class="text-[10px] text-on-surface-variant font-medium">
+                    <span class="text-[11px] text-on-surface-variant tabular-nums">
                       S/ {{ Number(item.get('unitPrice')?.value || 0) | number: '1.2-2' }} c/u
                     </span>
                   </div>
 
-                  <!-- Stepper de Cantidad, Subtotal y Eliminar en un solo renglón -->
-                  <div class="flex items-center gap-2 shrink-0">
-                    <!-- Stepper -->
-                    <div class="flex items-center gap-0.5 bg-surface-container-low/80 rounded-xl p-0.5 border border-outline-variant/20">
+                  <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div class="flex items-center gap-0.5 bg-surface-container rounded-xl p-0.5 border border-outline-variant/60">
                       <button
                         type="button"
                         (click)="decrementQuantity(idx)"
-                        class="w-6 h-6 rounded-lg bg-surface-container-lowest flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer text-xs font-bold shadow-2xs active:scale-95"
-                        aria-label="Restar 1 unidad"
+                        class="w-7 h-7 rounded-lg bg-surface-container-lowest flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer text-xs font-bold"
+                        [attr.aria-label]="'Restar 1 unidad a ' + item.get('name')?.value"
                       >
                         -
                       </button>
-                      <span class="w-6 text-center font-bold text-xs text-on-surface">{{ item.get('quantity')?.value }}</span>
+                      <span class="w-6 text-center font-bold text-xs text-on-surface tabular-nums">
+                        {{ item.get('quantity')?.value }}
+                      </span>
                       <button
                         type="button"
                         (click)="incrementQuantity(idx)"
-                        class="w-6 h-6 rounded-lg bg-surface-container-lowest flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer text-xs font-bold shadow-2xs active:scale-95"
-                        aria-label="Sumar 1 unidad"
+                        class="w-7 h-7 rounded-lg bg-surface-container-lowest flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer text-xs font-bold"
+                        [attr.aria-label]="'Sumar 1 unidad a ' + item.get('name')?.value"
                       >
                         +
                       </button>
                     </div>
 
-                    <!-- Subtotal de Línea -->
-                    <span class="text-xs font-black text-primary text-right min-w-[62px] whitespace-nowrap">
+                    <span class="text-xs font-extrabold text-primary text-right min-w-[56px] tabular-nums whitespace-nowrap">
                       S/ {{ (Number(item.get('quantity')?.value || 0) * Number(item.get('unitPrice')?.value || 0)) | number: '1.2-2' }}
                     </span>
 
-                    <!-- Eliminar -->
                     <button
                       type="button"
                       (click)="removeItem(idx)"
-                      class="p-1 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/20 transition-colors cursor-pointer"
-                      aria-label="Eliminar producto"
+                      class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container transition-colors cursor-pointer"
+                      [attr.aria-label]="'Eliminar ' + item.get('name')?.value"
                     >
-                      <ng-icon name="matDeleteOutline" class="text-[17px]" />
+                      <ng-icon name="matDeleteOutline" class="text-[17px]" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
               }
             </div>
-
-            <!-- Método de Pago Rápido -->
-            <div class="mt-3.5 pt-3.5 border-t border-outline-variant/20">
-              <label class="block text-[11px] font-bold text-on-surface uppercase tracking-wider mb-2">Método de Pago</label>
-              <div class="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  (click)="setPaymentMethod('YAPE')"
-                  [class.bg-purple-700]="orderForm.get('paymentMethod')?.value === 'YAPE'"
-                  [class.text-white]="orderForm.get('paymentMethod')?.value === 'YAPE'"
-                  [class.border-purple-700]="orderForm.get('paymentMethod')?.value === 'YAPE'"
-                  [class.bg-surface-container-lowest]="orderForm.get('paymentMethod')?.value !== 'YAPE'"
-                  [class.text-on-surface]="orderForm.get('paymentMethod')?.value !== 'YAPE'"
-                  class="py-2 px-2.5 rounded-xl border border-outline-variant/30 text-xs font-extrabold transition-all cursor-pointer shadow-2xs text-center"
-                >
-                  Yape
-                </button>
-                <button
-                  type="button"
-                  (click)="setPaymentMethod('PLIN')"
-                  [class.bg-cyan-600]="orderForm.get('paymentMethod')?.value === 'PLIN'"
-                  [class.text-white]="orderForm.get('paymentMethod')?.value === 'PLIN'"
-                  [class.border-cyan-600]="orderForm.get('paymentMethod')?.value === 'PLIN'"
-                  [class.bg-surface-container-lowest]="orderForm.get('paymentMethod')?.value !== 'PLIN'"
-                  [class.text-on-surface]="orderForm.get('paymentMethod')?.value !== 'PLIN'"
-                  class="py-2 px-2.5 rounded-xl border border-outline-variant/30 text-xs font-extrabold transition-all cursor-pointer shadow-2xs text-center"
-                >
-                  Plin
-                </button>
-                <button
-                  type="button"
-                  (click)="setPaymentMethod('EFECTIVO')"
-                  [class.bg-primary-container]="orderForm.get('paymentMethod')?.value === 'EFECTIVO'"
-                  [class.text-white]="orderForm.get('paymentMethod')?.value === 'EFECTIVO'"
-                  [class.border-primary-container]="orderForm.get('paymentMethod')?.value === 'EFECTIVO'"
-                  [class.bg-surface-container-lowest]="orderForm.get('paymentMethod')?.value !== 'EFECTIVO'"
-                  [class.text-on-surface]="orderForm.get('paymentMethod')?.value !== 'EFECTIVO'"
-                  class="py-2 px-2.5 rounded-xl border border-outline-variant/30 text-xs font-extrabold transition-all cursor-pointer shadow-2xs text-center"
-                >
-                  Efectivo
-                </button>
-              </div>
-            </div>
           </div>
 
-          <!-- Liquidación Fija y Botón de Creación -->
-          <div class="mt-4 pt-3.5 border-t border-dashed border-outline-variant/40 space-y-3">
-            <div class="space-y-1.5 text-xs text-on-surface-variant">
-              <div class="flex justify-between">
-                <span>Subtotal productos:</span>
-                <span class="font-bold text-on-surface">S/ {{ calculateItemsSubtotal() | number: '1.2-2' }}</span>
+          <!-- Resumen y Botón Confirmar (Sticky Bottom en móvil) -->
+          <div class="mt-3 pt-3 border-t border-outline-variant/40 space-y-2.5 sticky bottom-0 bg-surface-container/95 backdrop-blur-xs">
+            <div class="space-y-1 text-xs text-on-surface-variant">
+              <div class="flex justify-between tabular-nums">
+                <span>Subtotal productos</span>
+                <span class="font-bold text-on-surface">S/ {{ itemsSubtotal() | number: '1.2-2' }}</span>
               </div>
-              @if (orderForm.get('deliveryMode')?.value === 'DELIVERY') {
-                <div class="flex justify-between">
-                  <span>Envío delivery:</span>
-                  <span class="font-bold text-on-surface">S/ {{ Number(orderForm.get('deliveryFee')?.value || 0) | number: '1.2-2' }}</span>
+              @if (currentDeliveryMode() === 'DELIVERY') {
+                <div class="flex justify-between tabular-nums">
+                  <span>Envío delivery</span>
+                  <span class="font-bold text-on-surface">S/ {{ effectiveDeliveryFee() | number: '1.2-2' }}</span>
                 </div>
               }
-              <div class="flex justify-between items-baseline pt-1.5 text-on-surface border-t border-outline-variant/20">
-                <span class="text-xs font-bold uppercase tracking-wider">Total a Cobrar:</span>
-                <span class="text-xl sm:text-2xl font-black text-primary">S/ {{ calculateGrandTotal() | number: '1.2-2' }}</span>
+              <div class="flex justify-between items-baseline pt-1.5 text-on-surface border-t border-outline-variant/30">
+                <span class="text-xs font-bold uppercase tracking-wider">Total</span>
+                <span class="text-xl font-black text-primary tabular-nums">
+                  S/ {{ grandTotal() | number: '1.2-2' }}
+                </span>
               </div>
             </div>
 
-            <div class="flex items-center gap-2.5 pb-1">
+            <div class="flex items-center gap-2 pb-1">
               <button
                 type="button"
                 (click)="setMobileTab('DATA')"
-                class="lg:hidden px-4 py-3 rounded-2xl bg-surface-container-high text-on-surface font-bold text-xs cursor-pointer active:scale-98 transition-all"
+                class="lg:hidden px-3.5 py-3 rounded-xl bg-surface-container-high text-on-surface font-bold text-xs cursor-pointer"
               >
-                Volver
+                Datos
               </button>
               <button
                 type="submit"
-                [disabled]="orderForm.invalid || isSubmitting() || itemsFormArray.length === 0"
-                class="flex-1 py-3.5 px-5 rounded-2xl bg-primary hover:bg-primary-container text-white font-bold text-xs sm:text-sm transition-all shadow-md active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary flex items-center justify-center gap-2 cursor-pointer"
+                [disabled]="orderForm.invalid || isSubmitting() || itemsFormArray.length === 0 || isDateClosed()"
+                class="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
                 @if (isSubmitting()) {
-                  <span>Registrando comanda...</span>
+                  <span>Registrando pedido...</span>
                 } @else {
-                  <ng-icon name="matCheckOutline" class="text-[20px]" />
-                  <span>Registrar Comanda (S/ {{ calculateGrandTotal() | number: '1.2-2' }})</span>
+                  <ng-icon name="matCheckOutline" class="text-[19px]" aria-hidden="true" />
+                  <span class="tabular-nums">Confirmar Pedido (S/ {{ grandTotal() | number: '1.2-2' }})</span>
                 }
               </button>
             </div>

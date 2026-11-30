@@ -162,6 +162,19 @@
                   </span>
                 </div>
               }
+              @if (!isAdmin()) {
+                <div class="col-span-2">
+                  @if (promo.showInStorefront) {
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                      Público en tienda
+                    </span>
+                  } @else {
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-xs font-medium">
+                      Privado (solo código)
+                    </span>
+                  }
+                </div>
+              }
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/60">
@@ -207,6 +220,8 @@
               <th class="py-3 px-4">Vigencia</th>
               @if (isAdmin()) {
                 <th class="py-3 px-4">Banner</th>
+              } @else {
+                <th class="py-3 px-4">Visibilidad</th>
               }
               <th class="py-3 px-4 text-right">Acciones</th>
             </tr>
@@ -285,6 +300,18 @@
                       </span>
                     } @else {
                       <span class="text-xs text-on-surface-variant">—</span>
+                    }
+                  </td>
+                } @else {
+                  <td class="py-3 px-4">
+                    @if (promo.showInStorefront) {
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                        Público en tienda
+                      </span>
+                    } @else {
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-xs font-medium">
+                        Privado
+                      </span>
                     }
                   </td>
                 }
@@ -647,6 +674,24 @@
                   </div>
                 </div>
               }
+            </div>
+          } @else {
+            <div class="pt-4 border-t border-outline-variant">
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  [ngModel]="formShowInStorefront()"
+                  (ngModelChange)="formShowInStorefront.set($event)"
+                  name="showInStorefront"
+                  class="w-4 h-4 accent-primary rounded mt-0.5 shrink-0"
+                />
+                <div>
+                  <span class="block text-xs font-semibold text-on-surface">Mostrar cupón en la página pública de mi tienda</span>
+                  <span class="block text-[11px] text-on-surface-variant mt-0.5">
+                    Si está desactivado, el cupón será privado y solo funcionará compartiendo el código directamente con tus clientes.
+                  </span>
+                </div>
+              </label>
             </div>
           }
         </div>

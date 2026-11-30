@@ -5,7 +5,7 @@ import { useCallback, useMemo } from 'react';
 import { customerOrderService } from '../services/customerOrderService';
 import { OrderStatus } from '../types/customer.types';
 
-export const CUSTOMER_ORDERS_QUERY_KEY = ['customer-orders'];
+export const CUSTOMER_ORDERS_QUERY_KEY = ['customer', 'orders', 'all'] as const;
 
 const ACTIVE_STATUSES: Set<OrderStatus> = new Set([
   'CONFIRMED',
@@ -17,7 +17,7 @@ const ACTIVE_STATUSES: Set<OrderStatus> = new Set([
 export function useCustomerOrders() {
   const query = useQuery({
     queryKey: CUSTOMER_ORDERS_QUERY_KEY,
-    queryFn: customerOrderService.getOrders,
+    queryFn: ({ signal }) => customerOrderService.getOrders(signal),
     staleTime: 1000 * 60 * 2, // 2 minutes: instant render from cache when navigating back
     gcTime: 1000 * 60 * 10, // 10 minutes cache retention
     retry: 1,

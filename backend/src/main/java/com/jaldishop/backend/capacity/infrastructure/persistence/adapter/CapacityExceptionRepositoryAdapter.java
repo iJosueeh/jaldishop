@@ -50,6 +50,22 @@ public class CapacityExceptionRepositoryAdapter implements CapacityExceptionRepo
     }
 
     @Override
+    public void acquireDateLock(UUID storeId, LocalDate serviceDate) {
+        jpaRepository.acquireAdvisoryLock(storeId.toString(), "exc:" + serviceDate);
+    }
+
+    @Override
+    public Optional<CapacityException> findFirstOverlappingActive(UUID storeId, LocalDate serviceDate,
+                                                                  java.time.LocalTime startTime,
+                                                                  java.time.LocalTime endTime,
+                                                                  UUID excludeId) {
+        return jpaRepository.findOverlappingActive(storeId, serviceDate, startTime, endTime, excludeId)
+                .stream()
+                .findFirst()
+                .map(mapper::toDomain);
+    }
+
+    @Override
     public CapacityException save(CapacityException exception) {
         CapacityExceptionEntity entity = mapper.toEntity(exception);
         CapacityExceptionEntity saved = jpaRepository.save(entity);

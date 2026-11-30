@@ -17,7 +17,7 @@ export function invalidateCustomerNotifications(queryClient: QueryClient) {
 export function useUnreadNotificationsCount(enabled = true) {
   const query = useQuery({
     queryKey: UNREAD_NOTIFICATIONS_COUNT_KEY,
-    queryFn: customerNotificationService.getUnreadCount,
+    queryFn: ({ signal }) => customerNotificationService.getUnreadCount(signal),
     enabled,
     staleTime: 30_000,
     refetchInterval: enabled ? 60_000 : false,
@@ -39,7 +39,7 @@ export function useCustomerNotifications(page = 0, size = 20) {
 
   const query = useQuery({
     queryKey: listKey,
-    queryFn: () => customerNotificationService.listNotifications({ page, size }),
+    queryFn: ({ signal }) => customerNotificationService.listNotifications({ page, size }, signal),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
     retry: 1,

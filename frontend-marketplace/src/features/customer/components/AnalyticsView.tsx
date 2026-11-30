@@ -99,20 +99,26 @@ export function AnalyticsView() {
 
   if (isLoading && !summary) {
     return (
-      <div className="space-y-6 w-full" role="status" aria-busy="true" aria-label="Cargando estadísticas">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e7e0d6]">
+      <div className="skeleton-container space-y-6 w-full" role="status" aria-busy="true" aria-label="Cargando estadísticas">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-retail-border">
           <div className="space-y-2">
-            <Skeleton className="h-7 w-56 bg-[#f0eae0] rounded-lg" />
-            <Skeleton className="h-4 w-80 bg-[#f0eae0] rounded-md" />
+            <Skeleton tone="warm" className="h-7 w-56 rounded-lg" />
+            <Skeleton tone="warm" className="h-4 w-80 rounded-md" />
           </div>
-          <Skeleton className="h-11 w-40 bg-[#f0eae0] rounded-full" />
+          <Skeleton tone="warm" className="h-11 w-40 rounded-full" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, idx) => (
-            <Skeleton key={idx} className="h-24 bg-[#f0eae0] rounded-xl" />
+            <div key={idx} className="rounded-xl bg-retail-card border border-retail-border p-5 space-y-3">
+              <Skeleton tone="warm" className="h-3.5 w-24" />
+              <Skeleton tone="warm" className="h-7 w-32" />
+            </div>
           ))}
         </div>
-        <Skeleton className="h-64 bg-[#f0eae0] rounded-xl" />
+        <div className="rounded-xl bg-retail-card border border-retail-border p-6 space-y-4">
+          <Skeleton tone="warm" className="h-5 w-48" />
+          <Skeleton tone="warm" className="h-48 w-full" />
+        </div>
       </div>
     );
   }
@@ -196,7 +202,7 @@ export function AnalyticsView() {
                 setActivePreset('custom');
                 setFrom(e.target.value);
               }}
-              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#e7e0d6] bg-white text-sm text-[#1c1917] tabular-nums focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-retail-border bg-white text-base sm:text-sm text-retail-ink tabular-nums focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 
@@ -216,7 +222,7 @@ export function AnalyticsView() {
                 setActivePreset('custom');
                 setTo(e.target.value);
               }}
-              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#e7e0d6] bg-white text-sm text-[#1c1917] tabular-nums focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-retail-border bg-white text-base sm:text-sm text-retail-ink tabular-nums focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
         </div>

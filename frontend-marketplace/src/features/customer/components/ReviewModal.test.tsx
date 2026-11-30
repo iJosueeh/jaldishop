@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewModal } from './ReviewModal';
 import { useCustomerReviews } from '../hooks/useCustomerReviews';
@@ -103,5 +103,34 @@ describe('ReviewModal Component', () => {
         comment: 'Comentario anterior',
       },
     });
+  });
+
+  it('closes on Escape and preserves comment with inline alert on API error', async () => {
+    mockCreateReview.mockRejectedValueOnce(new Error('Ya registraste una reseña para este producto.'));
+
+    render(
+      <ReviewModal
+        isOpen={true}
+        onClose={mockOnClose}
+        productId="prod-123"
+        productName="Mesa de Centro Rústica"
+      />
+    );
+
+    const textarea = screen.getByPlaceholderText(/¿Qué tal fue la calidad/i);
+    fireEvent.change(textarea, { target: { value: 'Texto que no debe perderse' } });
+    fireEvent.click(screen.getByText('Publicar opinión'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ya registraste una reseña para este producto.');
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Texto que no debe perderse')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Publicar opinión/i })).not.toBeDisabled();
+    });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 });

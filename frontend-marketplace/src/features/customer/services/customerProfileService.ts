@@ -1,5 +1,10 @@
 import { apiClient } from '@/core/api/apiClient';
-import { UserProfile, UpdateProfilePayload } from '../types/customer.types';
+import {
+  EmailChangeStatusResponse,
+  RequestEmailChangePayload,
+  UpdateProfilePayload,
+  UserProfile,
+} from '../types/customer.types';
 
 export const customerProfileService = {
   /**
@@ -19,5 +24,24 @@ export const customerProfileService = {
       baseUrl: '',
       method: 'PUT',
       body: JSON.stringify(data),
+    }),
+
+  requestEmailChange: (data: RequestEmailChangePayload) =>
+    apiClient<EmailChangeStatusResponse>('/api/customer/email-change', {
+      baseUrl: '',
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  resendEmailChange: () =>
+    apiClient<EmailChangeStatusResponse>('/api/customer/email-change/resend', {
+      baseUrl: '',
+      method: 'POST',
+    }),
+
+  cancelEmailChange: () =>
+    apiClient<void>('/api/customer/email-change', {
+      baseUrl: '',
+      method: 'DELETE',
     }),
 };

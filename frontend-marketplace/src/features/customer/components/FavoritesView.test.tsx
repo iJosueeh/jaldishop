@@ -62,8 +62,11 @@ describe('FavoritesView Component', () => {
 
     render(<FavoritesView />);
     expect(screen.getByText('Jarrón de Cerámica Artesanal')).toBeInTheDocument();
-    expect(screen.getByText('Taller Artesano Chulucanas')).toBeInTheDocument();
+    expect(screen.getAllByText('Taller Artesano Chulucanas').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('S/ 45.00')).toBeInTheDocument();
     expect(screen.getByText('Disponible')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Quitar Jarrón de Cerámica Artesanal de favoritos/i })
+    ).toBeInTheDocument();
   });
 });

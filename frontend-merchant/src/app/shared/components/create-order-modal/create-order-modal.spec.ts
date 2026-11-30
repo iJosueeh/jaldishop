@@ -1,20 +1,24 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
-import { CreateOrderModal } from './create-order-modal';
 import { ComponentRef } from '@angular/core';
+import { of, throwError } from 'rxjs';
+import { CreateOrderModal } from './create-order-modal';
 import { StoreService } from '../../../core/services/store.service';
 import { OrderService } from '../../../core/services/order.service';
 import { ProductService } from '../../../core/services/product.service';
+import { CapacityService } from '../../../core/services/capacity.service';
 import { Product } from '../../../core/models/product.models';
 import { MerchantOrderDetailResponse } from '../../../core/models/order.models';
+import { MerchantStoreCapacityOccupancy } from '../../../core/models/capacity.models';
 
 describe('CreateOrderModal', () => {
   let component: CreateOrderModal;
   let fixture: ComponentFixture<CreateOrderModal>;
   let componentRef: ComponentRef<CreateOrderModal>;
   let productService: ProductService;
+  let capacityService: CapacityService;
+  let storeService: StoreService;
 
   const mockCatalogProducts: Product[] = [
     {
@@ -29,6 +33,7 @@ describe('CreateOrderModal', () => {
           id: 'v-p1',
           productId: 'prod-1',
           sku: 'CAM-LINO-M',
+          presentationName: 'Talla M',
           priceAmount: 78.0,
           status: 'ACTIVE',
           stock: 10,
@@ -47,6 +52,7 @@ describe('CreateOrderModal', () => {
           id: 'v-p2',
           productId: 'prod-2',
           sku: 'PAN-CHINO-32',
+          presentationName: 'Talla 32',
           priceAmount: 95.0,
           status: 'ACTIVE',
           stock: 8,
@@ -54,6 +60,40 @@ describe('CreateOrderModal', () => {
       ],
     } as any,
   ];
+
+  const mockOccupancy: MerchantStoreCapacityOccupancy = {
+    storeId: 'store-100',
+    date: '2026-11-30',
+    isClosed: false,
+    effectiveCapacity: 10,
+    occupiedCapacity: 3,
+    availableCapacity: 7,
+    reservedCapacity: 1,
+    committedCapacity: 2,
+    occupancyPercentage: 30,
+    slots: [
+      {
+        startTime: '14:00:00',
+        endTime: '14:30:00',
+        effectiveCapacity: 5,
+        occupiedCapacity: 5,
+        availableCapacity: 0,
+        reservedCapacity: 0,
+        committedCapacity: 5,
+        occupancyPercentage: 100,
+      },
+      {
+        startTime: '15:00:00',
+        endTime: '15:30:00',
+        effectiveCapacity: 5,
+        occupiedCapacity: 2,
+        availableCapacity: 3,
+        reservedCapacity: 1,
+        committedCapacity: 1,
+        occupancyPercentage: 40,
+      },
+    ],
+  };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -65,7 +105,18 @@ describe('CreateOrderModal', () => {
     component = fixture.componentInstance;
     componentRef = fixture.componentRef;
     productService = TestBed.inject(ProductService);
+    capacityService = TestBed.inject(CapacityService);
+    storeService = TestBed.inject(StoreService);
+
     productService.products.set(mockCatalogProducts);
+    storeService.currentStore.set({
+      id: 'store-100',
+      name: 'Mi Tienda',
+      slug: 'mi-tienda',
+      status: 'ACTIVE',
+    } as any);
+
+    vi.spyOn(capacityService, 'getStoreCapacityOccupancy').mockReturnValue(of(mockOccupancy));
     fixture.detectChanges();
   });
 
@@ -73,14 +124,87 @@ describe('CreateOrderModal', () => {
     expect(component).toBeTruthy();
   });
 
-  it('debe calcular subtotal, unidades totales y total general con costo de delivery', () => {
+  it('debe validar deliveryMode de forma condicional (DELIVERY vs PICKUP)', () => {
+    component.onDeliveryModeChange('DELIVERY');
+    component.orderForm.patchValue({ deliveryAddress: '' });
+    expect(component.orderForm.get('deliveryAddress')?.hasError('required')).toBe(true);
+
+    component.onDeliveryModeChange('PICKUP');
+    expect(component.orderForm.get('deliveryMode')?.value).toBe('PICKUP');
+    expect(component.orderForm.get('deliveryAddress')?.valid).toBe(true);
+    expect(component.orderForm.get('deliveryFee')?.value).toBe(0);
+  });
+
+  it('debe validar customerPhone según contrato backend (^\\+?[0-9]{9,15}$) y customerEmail opcional', () => {
+    const phoneCtrl = component.orderForm.get('customerPhone')!;
+    phoneCtrl.setValue('+51987654321');
+    expect(phoneCtrl.valid).toBe(true);
+
+    phoneCtrl.setValue('12345');
+    expect(phoneCtrl.hasError('pattern')).toBe(true);
+
+    const emailCtrl = component.orderForm.get('customerEmail')!;
+    emailCtrl.setValue('');
+    expect(emailCtrl.valid).toBe(true);
+
+    emailCtrl.setValue('correo-invalido');
+    expect(emailCtrl.hasError('email')).toBe(true);
+
+    emailCtrl.setValue('cliente@jaldishop.pe');
+    expect(emailCtrl.valid).toBe(true);
+  });
+
+  it('debe validar deliveryFee >= 0 y customerName maxLength 200', () => {
+    const feeCtrl = component.orderForm.get('deliveryFee')!;
+    feeCtrl.setValue(-5);
+    expect(feeCtrl.hasError('min')).toBe(true);
+
+    const nameCtrl = component.orderForm.get('customerName')!;
+    nameCtrl.setValue('a'.repeat(201));
+    expect(nameCtrl.hasError('maxlength')).toBe(true);
+  });
+
+  it('debe cargar franjas horarias desde CapacityService y seleccionar la primera con cupo', () => {
+    componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+
+    expect(capacityService.getStoreCapacityOccupancy).toHaveBeenCalledWith(
+      'store-100',
+      expect.any(String),
+    );
+    expect(component.orderForm.get('serviceStartTime')?.value).toBe('15:00:00');
+    expect(component.orderForm.get('serviceEndTime')?.value).toBe('15:30:00');
+  });
+
+  it('debe mostrar alerta y bloquear envío cuando la fecha está cerrada por excepción', () => {
+    vi.spyOn(capacityService, 'getStoreCapacityOccupancy').mockReturnValue(
+      of({ ...mockOccupancy, isClosed: true, slots: [] }),
+    );
+    componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+
+    expect(component.isDateClosed()).toBe(true);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain('cerrada por excepción');
+
+    component.itemsFormArray.push(component.createItemFormGroup('Camisa', 1, 78, 'v-p1'));
+    component.orderForm.patchValue({
+      customerName: 'Lucía Méndez',
+      customerPhone: '987654321',
+      deliveryAddress: 'Av. Brasil 123',
+    });
+    component.onSubmit();
+    expect(component.submitError()?.code).toBe('STORE_CLOSED_DATE');
+  });
+
+  it('debe calcular subtotal, unidades totales y total general con deliveryFeeAmount', () => {
     component.itemsFormArray.push(component.createItemFormGroup('Producto A', 2, 20, 'v-1'));
     component.itemsFormArray.push(component.createItemFormGroup('Producto B', 3, 15, 'v-2'));
-    component.orderForm.patchValue({ deliveryMode: 'DELIVERY', deliveryFee: 7.0 });
+    component.orderForm.patchValue({ deliveryMode: 'DELIVERY', deliveryFee: 7.5 });
 
-    expect(component.calculateTotalUnits()).toBe(5);
-    expect(component.calculateItemsSubtotal()).toBe(85);
-    expect(component.calculateGrandTotal()).toBe(92);
+    expect(component.totalUnits()).toBe(5);
+    expect(component.itemsSubtotal()).toBe(85);
+    expect(component.grandTotal()).toBe(92.5);
   });
 
   it('debe manejar incremento y decremento de cantidades mediante steppers', () => {
@@ -91,72 +215,87 @@ describe('CreateOrderModal', () => {
     component.decrementQuantity(0);
     expect(component.itemsFormArray.at(0).get('quantity')?.value).toBe(1);
 
-    // No debe decrementar por debajo de 1
     component.decrementQuantity(0);
     expect(component.itemsFormArray.at(0).get('quantity')?.value).toBe(1);
   });
 
-  it('debe permitir agregar y remover ítems de comanda', () => {
-    expect(component.itemsFormArray.length).toBe(0);
-    component.addCustomItem();
+  it('debe alternar pestañas en vista móvil y reflejar badge de ítems', () => {
+    componentRef.setInput('isOpen', true);
+    component.itemsFormArray.push(component.createItemFormGroup('Camisa', 1, 78, 'v-p1'));
+    fixture.detectChanges();
+
+    expect(component.activeMobileTab()).toBe('DATA');
+    component.setMobileTab('ITEMS');
+    fixture.detectChanges();
+
+    expect(component.activeMobileTab()).toBe('ITEMS');
+    const tabButtons = (fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]');
+    expect(tabButtons[1].textContent).toContain('1');
+  });
+
+  it('debe filtrar catálogo por nombre o SKU y agregar/incrementar ítem seleccionado', () => {
+    component.productSearchQuery.set('PAN-CHINO');
+    const filtered = component.filteredCatalogProducts();
+    expect(filtered.length).toBe(1);
+    expect(filtered[0].variantId).toBe('v-p2');
+
+    component.selectProductFromSearch(filtered[0]);
     expect(component.itemsFormArray.length).toBe(1);
-    component.addCustomItem();
-    expect(component.itemsFormArray.length).toBe(2);
-    component.removeItem(1);
+    component.selectProductFromSearch(filtered[0]);
     expect(component.itemsFormArray.length).toBe(1);
-    component.removeItem(0);
-    expect(component.itemsFormArray.length).toBe(0);
+    expect(component.itemsFormArray.at(0).get('quantity')?.value).toBe(2);
   });
 
-  it('debe actualizar horario programado con atajos rápidos', () => {
-    component.setQuickTime(30);
-    expect(component.orderForm.get('scheduledTime')?.value).toBeTruthy();
+  it('debe manejar errores 400/409 del backend con ErrorHandlerService sin cerrar modal ni perder datos', () => {
+    componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+
+    const closeSpy = vi.fn();
+    component.closeModal.subscribe(closeSpy);
+
+    const orderService = TestBed.inject(OrderService);
+    const httpErr = new HttpErrorResponse({
+      status: 409,
+      error: {
+        code: 'INSUFFICIENT_STOCK',
+        message: 'Stock insuficiente para Camisa Lino Premium',
+        errors: { items: 'Quedan 0 unidades disponibles' },
+      },
+    });
+    vi.spyOn(orderService, 'createMerchantOrder').mockReturnValue(throwError(() => httpErr));
+
+    component.itemsFormArray.push(
+      component.createItemFormGroup('Camisa Lino Premium', 1, 78.0, 'v-p1'),
+    );
+    component.orderForm.patchValue({
+      customerName: 'Valeria Ramos',
+      customerPhone: '+51987654321',
+      customerEmail: 'valeria@correo.com',
+      deliveryMode: 'DELIVERY',
+      deliveryAddress: 'Av. Pardo 450',
+    });
+
+    component.onSubmit();
+    fixture.detectChanges();
+
+    expect(component.isSubmitting()).toBe(false);
+    expect(component.submitError()?.status).toBe(409);
+    expect(component.submitError()?.message).toContain('Stock insuficiente');
+    expect(closeSpy).not.toHaveBeenCalled();
+    // Datos preservados
+    expect(component.orderForm.get('customerName')?.value).toBe('Valeria Ramos');
+    expect(component.itemsFormArray.length).toBe(1);
+
+    const alertEl = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
+    expect(alertEl?.textContent).toContain('Stock insuficiente para Camisa Lino Premium');
   });
 
-  it('debe ajustar horario programado con steppers (+15m y -15m)', () => {
-    component.orderForm.patchValue({ scheduledTime: '14:00' });
-    
-    component.adjustScheduledTime(15);
-    expect(component.orderForm.get('scheduledTime')?.value).toBe('14:15');
-
-    component.adjustScheduledTime(-15);
-    expect(component.orderForm.get('scheduledTime')?.value).toBe('14:00');
-
-    component.adjustScheduledTime(-30);
-    expect(component.orderForm.get('scheduledTime')?.value).toBe('13:30');
-  });
-
-  it('debe calcular scheduledTimeRelativeText reactivamente', () => {
-    component.orderForm.patchValue({ scheduledTime: '23:59' });
-    expect(component.scheduledTimeRelativeText()).toBeTruthy();
-  });
-
-  it('debe cambiar canales y métodos de pago', () => {
-    component.setChannel('INSTAGRAM');
-    expect(component.orderForm.get('channel')?.value).toBe('INSTAGRAM');
-
-    component.setPaymentMethod('PLIN');
-    expect(component.orderForm.get('paymentMethod')?.value).toBe('PLIN');
-
-    component.onDeliveryModeChange('PICKUP');
-    expect(component.orderForm.get('deliveryMode')?.value).toBe('PICKUP');
-    expect(component.orderForm.get('deliveryFee')?.value).toBe(0);
-  });
-
-  it('debe emitir orderCreated e invocar createMerchantOrder al enviar comanda válida', () => {
+  it('debe emitir orderCreated con payload completo alineado al backend', () => {
     componentRef.setInput('isOpen', true);
     fixture.detectChanges();
 
     const orderSpy = vi.fn();
     component.orderCreated.subscribe(orderSpy);
-
-    const storeService = TestBed.inject(StoreService);
-    storeService.currentStore.set({
-      id: 'store-100',
-      name: 'Mi Tienda',
-      slug: 'mi-tienda',
-      status: 'ACTIVE',
-    } as any);
 
     const orderService = TestBed.inject(OrderService);
     const mockDetailResponse: MerchantOrderDetailResponse = {
@@ -168,31 +307,31 @@ describe('CreateOrderModal', () => {
       capacityReservationId: '',
       status: 'CONFIRMED',
       deliveryMode: 'DELIVERY',
-      serviceDate: '2026-11-20',
-      serviceStartTime: '17:00:00',
-      serviceEndTime: '17:30:00',
+      serviceDate: '2026-11-30',
+      serviceStartTime: '15:00:00',
+      serviceEndTime: '15:30:00',
       customerName: 'Lucía Méndez',
-      customerPhone: '987654321',
-      customerEmail: null,
+      customerPhone: '+51987654321',
+      customerEmail: 'lucia@correo.com',
       deliveryAddress: 'Av. Brasil 123',
       deliveryReference: 'Frente a Metro',
-      deliveryLatitude: null,
-      deliveryLongitude: null,
+      deliveryLatitude: -12.08,
+      deliveryLongitude: -77.05,
       currency: 'PEN',
       productsSubtotalAmount: 78.0,
       discountAmount: 0,
       discountCode: null,
-      deliveryFeeAmount: 5.0,
+      deliveryFeeAmount: 6.5,
       includedTaxAmount: 0,
-      totalAmount: 83.0,
-      confirmedAt: '2026-11-20T17:00:00Z',
-      updatedAt: '2026-11-20T17:00:00Z',
+      totalAmount: 84.5,
+      confirmedAt: '2026-11-30T15:00:00Z',
+      updatedAt: '2026-11-30T15:00:00Z',
       items: [
         {
           id: 'item-1',
           variantId: 'v-p1',
           productName: 'Camisa Lino Premium',
-          variantName: '',
+          variantName: 'Talla M',
           quantity: 1,
           unitPriceAmount: 78.0,
           subtotalAmount: 78.0,
@@ -206,81 +345,51 @@ describe('CreateOrderModal', () => {
       .mockReturnValue(of(mockDetailResponse));
 
     component.itemsFormArray.push(
-      component.createItemFormGroup('Camisa Lino Premium', 1, 78.0, 'v-p1')
+      component.createItemFormGroup('Camisa Lino Premium', 1, 78.0, 'v-p1'),
     );
 
     component.orderForm.patchValue({
       customerName: 'Lucía Méndez',
-      customerPhone: '987654321',
-      channel: 'WHATSAPP',
+      customerPhone: '+51987654321',
+      customerEmail: 'lucia@correo.com',
       deliveryMode: 'DELIVERY',
       deliveryAddress: 'Av. Brasil 123',
       deliveryReference: 'Frente a Metro',
-      scheduledTime: '17:00',
+      deliveryFee: 6.5,
+      serviceDate: '2026-11-30',
       paymentMethod: 'YAPE',
     });
     fixture.detectChanges();
-
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Registro en vivo');
-    const submitBtn = compiled.querySelector('button[type="submit"]') as HTMLButtonElement;
-    expect(submitBtn.disabled).toBe(false);
 
     component.onSubmit();
     expect(createSpy).toHaveBeenCalledWith(
       'store-100',
       expect.objectContaining({
         customerName: 'Lucía Méndez',
-        customerPhone: '987654321',
+        customerPhone: '+51987654321',
+        customerEmail: 'lucia@correo.com',
         deliveryMode: 'DELIVERY',
+        deliveryFeeAmount: 6.5,
+        serviceDate: '2026-11-30',
+        serviceStartTime: '15:00:00',
+        serviceEndTime: '15:30:00',
         paymentMethod: 'YAPE',
       }),
     );
     expect(orderSpy).toHaveBeenCalled();
   });
 
-  it('debe emitir closeModal al invocar onClose', () => {
+  it('debe cerrar con tecla Escape cuando el modal está abierto y no enviando', () => {
+    vi.useFakeTimers();
+    componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+
     const closeSpy = vi.fn();
     component.closeModal.subscribe(closeSpy);
 
-    component.onClose();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    vi.advanceTimersByTime(200);
     expect(closeSpy).toHaveBeenCalled();
-  });
-
-  it('debe alternar pestañas en vista móvil mediante setMobileTab', () => {
-    expect(component.activeMobileTab()).toBe('DATA');
-    component.setMobileTab('ITEMS');
-    expect(component.activeMobileTab()).toBe('ITEMS');
-  });
-
-  it('debe filtrar catálogo en el combobox de búsqueda limitando a máximo 4 resultados', () => {
-    component.productSearchQuery.set('Camisa');
-    const filtered = component.filteredCatalogProducts();
-    expect(filtered.length).toBeLessThanOrEqual(4);
-    expect(filtered.some((p) => p.name.includes('Camisa'))).toBe(true);
-  });
-
-  it('debe agregar producto seleccionado desde el buscador e incrementar cantidad si ya existe', () => {
-    const productA = component.catalogProducts()[0]; // Camisa Lino
-    const productB = component.catalogProducts()[1]; // Pantalón Chino
-
-    expect(component.itemsFormArray.length).toBe(0);
-
-    // Al seleccionar producto, lo agrega a la comanda
-    component.selectProductFromSearch(productA);
-    expect(component.itemsFormArray.length).toBe(1);
-    expect(component.itemsFormArray.at(0).get('name')?.value).toBe(productA.name);
-    expect(component.itemsFormArray.at(0).get('quantity')?.value).toBe(1);
-
-    // Al seleccionar el mismo producto, incrementa su cantidad
-    component.selectProductFromSearch(productA);
-    expect(component.itemsFormArray.length).toBe(1);
-    expect(component.itemsFormArray.at(0).get('quantity')?.value).toBe(2);
-
-    // Al seleccionar nuevo producto, lo agrega a la comanda
-    component.selectProductFromSearch(productB);
-    expect(component.itemsFormArray.length).toBe(2);
-    expect(component.itemsFormArray.at(1).get('name')?.value).toBe(productB.name);
-    expect(component.itemsFormArray.at(1).get('unitPrice')?.value).toBe(productB.price);
+    vi.useRealTimers();
   });
 });

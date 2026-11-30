@@ -42,12 +42,21 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ orderNumber })
 
   if (isLoading) {
     return (
-      <div className="space-y-6 animate-pulse" role="status" aria-busy="true" aria-label="Cargando detalle del pedido">
-        <div className="h-6 w-36 bg-[#f0eae0] rounded-md" />
-        <div className="h-32 bg-white rounded-xl border border-[#e7e0d6]" />
+      <div className="skeleton-container space-y-6" role="status" aria-busy="true" aria-label="Cargando detalle del pedido">
+        <div className="skeleton-shimmer h-6 w-36 rounded-md" />
+        <div className="bg-retail-card rounded-xl border border-retail-border p-6 space-y-4">
+          <div className="skeleton-shimmer h-7 w-52 rounded-lg" />
+          <div className="skeleton-shimmer h-4 w-72 rounded-md" />
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-6">
-          <div className="h-64 bg-white rounded-xl border border-[#e7e0d6]" />
-          <div className="h-64 bg-white rounded-xl border border-[#e7e0d6]" />
+          <div className="bg-retail-card rounded-xl border border-retail-border p-6 space-y-3">
+            <div className="skeleton-shimmer h-5 w-40 rounded-md" />
+            <div className="skeleton-shimmer h-40 w-full rounded-xl" />
+          </div>
+          <div className="bg-retail-card rounded-xl border border-retail-border p-6 space-y-3">
+            <div className="skeleton-shimmer h-5 w-36 rounded-md" />
+            <div className="skeleton-shimmer h-40 w-full rounded-xl" />
+          </div>
         </div>
       </div>
     );

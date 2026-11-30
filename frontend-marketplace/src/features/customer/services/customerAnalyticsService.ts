@@ -20,13 +20,17 @@ function parseFilenameFromDisposition(disposition: string | null): string {
 }
 
 export const customerAnalyticsService = {
-  async getSummary(params?: AnalyticsDateRangeParams): Promise<CustomerAnalyticsSummary> {
+  async getSummary(
+    params?: AnalyticsDateRangeParams,
+    signal?: AbortSignal
+  ): Promise<CustomerAnalyticsSummary> {
     const res = await fetch(`/api/customer/analytics/summary${buildAnalyticsQuery(params)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
+      ...(signal ? { signal } : {}),
     });
 
     if (!res.ok) {

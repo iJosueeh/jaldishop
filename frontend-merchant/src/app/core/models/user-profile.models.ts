@@ -8,10 +8,20 @@ export interface UserProfile {
     roles: string[];
     createdAt: string;
     emailVerified?: boolean;
+    pendingEmail?: string | null;
 }
 
 export interface UpdateUserProfileRequest {
     firstName: string;
     lastName: string;
     phone?: string | null;
+}
+
+export interface RequestEmailChangeRequest {
+    currentPassword: string;
+    newEmail: string;
+}
+
+export interface EmailChangeStatusResponse {
+    pendingEmail: string;
 }

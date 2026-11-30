@@ -131,14 +131,18 @@ export function PaymentsView() {
         role="status"
         aria-busy="true"
         aria-label="Cargando historial de pagos"
-        className="space-y-6 animate-pulse"
+        className="skeleton-container space-y-6"
       >
-        <div className="space-y-2 pb-5 border-b border-[#e7e0d6]">
-          <div className="h-7 w-40 bg-[#f0eae0] rounded-lg" />
-          <div className="h-4 w-80 bg-[#f0eae0] rounded-md" />
+        <div className="space-y-2 pb-5 border-b border-retail-border">
+          <div className="skeleton-shimmer h-7 w-40 rounded-lg" />
+          <div className="skeleton-shimmer h-4 w-80 rounded-md" />
         </div>
-        <div className="h-12 bg-[#f0eae0] rounded-xl" />
-        <div className="h-56 bg-white rounded-xl border border-[#e7e0d6]" />
+        <div className="skeleton-shimmer h-12 rounded-xl" />
+        <div className="bg-retail-card rounded-xl border border-retail-border p-5 space-y-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="skeleton-shimmer h-14 w-full rounded-lg" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -195,7 +199,7 @@ export function PaymentsView() {
               onChange={(e) => handleSearchChange(e.target.value)}
               aria-label="Buscar pagos"
               placeholder="Buscar por # de pedido, comercio o referencia..."
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2]/50 focus:bg-white text-sm text-[#1c1917] placeholder-[#78716c] focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-retail-border bg-retail-surface/50 focus:bg-white text-base sm:text-sm text-retail-ink placeholder-retail-ink-subtle focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 

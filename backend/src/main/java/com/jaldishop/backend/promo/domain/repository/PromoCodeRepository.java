@@ -26,6 +26,8 @@ public interface PromoCodeRepository {
 
     Optional<PromoCode> findActiveBannerPromo(Instant now);
 
+    List<PromoCode> findPublicStorePromosBySlug(String slug, Instant now);
+
     void clearAllGlobalBannersExcept(UUID activePromoId, Instant now);
 
     void deleteById(UUID id);

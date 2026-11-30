@@ -58,6 +58,9 @@
     [dayLabel]="selectedDayInfo().label"
     [dayOfWeek]="selectedDay()"
     [slotToEdit]="selectedSlotToEdit()"
+    [existingSlots]="allConfigurations()"
+    [serverError]="slotModalServerError()"
+    (clearServerError)="slotModalServerError.set(null)"
     (closeModal)="closeModal()"
     (saveSlot)="onSaveSlot($event)"
   />
@@ -67,6 +70,9 @@
     [isOpen]="isExceptionModalOpen()"
     [isSubmitting]="isSubmittingException()"
     [exceptionToEdit]="selectedExceptionToEdit()"
+    [existingExceptions]="allExceptions()"
+    [serverError]="exceptionModalServerError()"
+    (clearServerError)="exceptionModalServerError.set(null)"
     (closeModal)="closeExceptionModal()"
     (saveException)="onSaveException($event)"
   />

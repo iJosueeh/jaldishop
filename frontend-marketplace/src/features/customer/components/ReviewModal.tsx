@@ -39,6 +39,7 @@ export function ReviewModal({
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [comment, setComment] = useState<string>(initialComment || '');
   const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const { createReview, updateReview } = useCustomerReviews();
 
@@ -48,8 +49,20 @@ export function ReviewModal({
       setComment(initialComment || '');
       setHoverRating(null);
       setSubmitting(false);
+      setServerError(null);
     }
   }, [isOpen, initialRating, initialComment]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, submitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -66,6 +79,7 @@ export function ReviewModal({
 
     try {
       setSubmitting(true);
+      setServerError(null);
       if (isEditing) {
         await updateReview({
           productId,
@@ -88,6 +102,7 @@ export function ReviewModal({
       onClose();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo guardar la calificación.';
+      setServerError(message);
       notify.error(message, { id: notifyKeys.review(productId) });
     } finally {
       setSubmitting(false);
@@ -133,10 +148,10 @@ export function ReviewModal({
 
           {/* Star selector */}
           <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wider text-stone-600">
+            <span id="review-rating-label" className="block text-xs font-bold uppercase tracking-wider text-stone-600">
               Tu valoración general
-            </label>
-            <div className="flex items-center gap-1.5" role="group" aria-label="Seleccionar estrellas">
+            </span>
+            <div className="flex items-center gap-1.5" role="group" aria-labelledby="review-rating-label">
               {[1, 2, 3, 4, 5].map((starValue) => {
                 const isFilled = starValue <= currentDisplayRating;
                 return (
@@ -181,11 +196,23 @@ export function ReviewModal({
               rows={4}
               maxLength={1000}
               value={comment}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => {
+                setComment(e.target.value);
+                if (serverError) setServerError(null);
+              }}
               placeholder="¿Qué tal fue la calidad, presentación o utilidad de este producto? Tu opinión ayuda a otros compradores y fortalece a este comercio local."
-              className="w-full text-sm rounded-xl border border-stone-200 p-3 text-stone-800 placeholder-stone-400 focus:outline-hidden focus:border-[#005141] focus:ring-1 focus:ring-[#005141] transition-all resize-none"
+              className="w-full text-base sm:text-sm rounded-xl border border-stone-200 p-3 text-stone-800 placeholder-stone-400 focus:outline-hidden focus:border-[#005141] focus:ring-1 focus:ring-[#005141] transition-all resize-none"
             />
           </div>
+
+          {serverError && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium"
+            >
+              {serverError}
+            </div>
+          )}
 
           {/* Actions */}
           <div className="pt-2 flex items-center justify-end gap-3">
@@ -193,14 +220,14 @@ export function ReviewModal({
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="px-4 py-2 text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition-colors"
+              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#005141] text-white text-xs font-semibold hover:bg-[#004033] active:scale-[0.99] transition-all shadow-xs disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#005141] text-white text-xs font-semibold hover:bg-[#004033] active:scale-[0.99] transition-all shadow-xs disabled:opacity-50 cursor-pointer"
             >
               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isEditing ? 'Guardar cambios' : 'Publicar opinión'}</span>

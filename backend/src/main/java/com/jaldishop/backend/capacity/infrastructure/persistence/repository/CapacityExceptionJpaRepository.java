@@ -24,6 +24,30 @@ public interface CapacityExceptionJpaRepository extends JpaRepository<CapacityEx
     @Query("SELECT e FROM CapacityExceptionEntity e WHERE e.id = :id")
     Optional<CapacityExceptionEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(:storeKey), hashtext(:scopeKey))) AS lock_acquired", nativeQuery = true)
+    Integer acquireAdvisoryLock(@Param("storeKey") String storeKey, @Param("scopeKey") String scopeKey);
+
+    @Query(value = """
+            SELECT *
+            FROM capacity_exceptions
+            WHERE store_id = :storeId
+              AND service_date = :serviceDate
+              AND status = 'ACTIVE'
+              AND (CAST(:excludeId AS UUID) IS NULL OR id <> CAST(:excludeId AS UUID))
+              AND (
+                  CAST(:startTime AS TIME) IS NULL OR CAST(:endTime AS TIME) IS NULL
+                  OR start_time IS NULL OR end_time IS NULL
+                  OR (start_time < CAST(:endTime AS TIME) AND end_time > CAST(:startTime AS TIME))
+              )
+            ORDER BY start_time ASC NULLS FIRST
+            """, nativeQuery = true)
+    List<CapacityExceptionEntity> findOverlappingActive(
+            @Param("storeId") UUID storeId,
+            @Param("serviceDate") LocalDate serviceDate,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeId") UUID excludeId);
+
     @Query(value = """
             SELECT COUNT(*) > 0 FROM capacity_reservations
             WHERE store_id = :storeId
