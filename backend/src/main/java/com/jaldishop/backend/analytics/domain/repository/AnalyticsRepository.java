@@ -38,4 +38,8 @@ public interface AnalyticsRepository {
     default PreviousPeriodSummary findMerchantPreviousPeriodSummary(PeriodFilter period, UUID storeId) {
         return PreviousPeriodSummary.empty();
     }
+
+    default ProfitabilitySummary findMerchantProfitabilitySummary(PeriodFilter period, UUID storeId) {
+        return ProfitabilitySummary.empty();
+    }
 }

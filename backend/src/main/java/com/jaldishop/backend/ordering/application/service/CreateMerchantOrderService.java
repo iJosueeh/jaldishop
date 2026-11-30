@@ -107,7 +107,8 @@ public class CreateMerchantOrderService {
                     productName,
                     variant.getPresentationName(),
                     itemReq.quantity(),
-                    unitPrice
+                    unitPrice,
+                    variant.getCostPriceAmount()
             ));
         }
 

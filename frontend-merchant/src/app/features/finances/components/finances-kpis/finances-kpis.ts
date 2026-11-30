@@ -7,6 +7,7 @@ import {
   matAnalyticsOutline,
   matReceiptLongOutline,
   matPercentOutline,
+  matTrendingUpOutline,
 } from '@ng-icons/material-symbols/outline';
 import { AnalyticsService } from '../../../../core/services/analytics.service';
 
@@ -27,11 +28,12 @@ interface DeltaBadge {
       matAnalyticsOutline,
       matReceiptLongOutline,
       matPercentOutline,
+      matTrendingUpOutline,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <!-- 1. Ventas Brutas -->
       <div class="p-4 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-3">
         <div class="flex items-center justify-between gap-2">
@@ -56,7 +58,10 @@ interface DeltaBadge {
       </div>
 
       <!-- 2. Ingresos Netos -->
-      <div class="p-4 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-3">
+      <div
+        class="p-4 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-3"
+        title="Monto neto tras comisiones de JaldiShop y reembolsos. No descuenta el costo de tus productos ni gastos operativos."
+      >
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ingresos Netos</span>
           <div class="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center shrink-0">
@@ -68,7 +73,7 @@ interface DeltaBadge {
             {{ formatCurrency(netRevenue()) }}
           </div>
           <div class="flex items-center justify-between gap-2 mt-1.5 text-xs text-muted-foreground">
-            <span>Post-comisión y reembolsos</span>
+            <span>Post-comisión (antes de insumos)</span>
             @if (netDelta(); as delta) {
               <span [class]="deltaClass(delta)" class="font-mono tabular-nums font-semibold text-[11px]">
                 {{ delta.text }}
@@ -143,6 +148,50 @@ interface DeltaBadge {
           </div>
         </div>
       </div>
+
+      <!-- 6. Utilidad Bruta Estimada (Post-Comisión & COGS) -->
+      <div
+        class="p-4 rounded-2xl bg-card border border-border shadow-2xs flex flex-col justify-between gap-3"
+        title="Calculado sobre ítems con costo registrado: Ventas cubiertas − Comisión proporcional JaldiShop − Costo de insumos (COGS)."
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Utilidad Est. (Post-COGS)</span>
+          <div class="w-8 h-8 rounded-xl bg-teal-500/10 text-teal-700 flex items-center justify-center shrink-0">
+            <ng-icon name="matTrendingUpOutline" class="text-lg" />
+          </div>
+        </div>
+        @if (hasCostData()) {
+          <div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-black tracking-tight text-foreground font-mono tabular-nums">
+                {{ formatCurrency(estimatedProfit()) }}
+              </span>
+              @if (marginPct() !== null) {
+                <span
+                  class="text-xs font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-md"
+                  [class.bg-emerald-500/15]="marginPct()! >= 0"
+                  [class.text-emerald-700]="marginPct()! >= 0"
+                  [class.bg-rose-500/15]="marginPct()! < 0"
+                  [class.text-rose-700]="marginPct()! < 0"
+                >
+                  {{ marginPct()!.toFixed(1) }}% margen
+                </span>
+              }
+            </div>
+            <div class="flex items-center justify-between gap-2 mt-1.5 text-xs text-muted-foreground">
+              <span class="font-mono tabular-nums">COGS {{ formatCurrency(totalCogs()) }}</span>
+              <span class="text-[11px] font-medium tabular-nums">Sobre {{ costCoveragePct().toFixed(0) }}% ventas</span>
+            </div>
+          </div>
+        } @else {
+          <div>
+            <div class="text-lg font-bold tracking-tight text-muted-foreground">Sin costos</div>
+            <div class="mt-1.5 text-xs text-muted-foreground">
+              Registra costos en tu catálogo para estimar margen
+            </div>
+          </div>
+        }
+      </div>
     </div>
   `,
 })
@@ -170,6 +219,12 @@ export class FinancesKpis {
   });
   readonly totalCommissions = computed(() => this.summary()?.commissions?.totalCommissions ?? 0);
   readonly effectiveCommissionRate = computed(() => this.summary()?.commissions?.effectiveCommissionRate ?? 0);
+  readonly profitability = computed(() => this.summary()?.profitability);
+  readonly hasCostData = computed(() => !!this.profitability()?.hasCostData);
+  readonly estimatedProfit = computed(() => this.profitability()?.estimatedProfit ?? 0);
+  readonly marginPct = computed(() => this.profitability()?.marginPct ?? null);
+  readonly totalCogs = computed(() => this.profitability()?.totalCogs ?? 0);
+  readonly costCoveragePct = computed(() => this.profitability()?.costCoveragePct ?? 0);
 
   readonly grossDelta = computed(() => this.computeDelta(this.grossSales(), this.prev()?.grossSales));
   readonly netDelta = computed(() => this.computeDelta(this.netRevenue(), this.prev()?.netRevenue));

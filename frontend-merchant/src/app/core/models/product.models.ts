@@ -30,6 +30,7 @@ export interface ProductVariant {
   presentationName: string;
   sku: string;
   priceAmount: number;
+  costPriceAmount?: number | null;
   priceCurrency: string;
   tracksInventory: boolean;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
@@ -85,6 +86,7 @@ export interface CreateProductVariantRequest {
   presentationName: string;
   sku?: string;
   priceAmount: number;
+  costPriceAmount?: number | null;
   priceCurrency: string;
   tracksInventory: boolean;
   attributes?: ProductVariantAttribute[];
@@ -94,6 +96,7 @@ export interface UpdateProductVariantRequest {
   presentationName: string;
   sku?: string;
   priceAmount: number;
+  costPriceAmount?: number | null;
   priceCurrency: string;
   tracksInventory: boolean;
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
@@ -104,6 +107,7 @@ export interface CreateProductVariantItem {
   presentationName: string;
   sku?: string;
   priceAmount: number;
+  costPriceAmount?: number | null;
   priceCurrency?: string;
   tracksInventory: boolean;
   initialStock?: number | null;
@@ -122,6 +126,7 @@ export interface CreateProductWithVariantPayload {
   presentationName?: string;
   sku?: string;
   priceAmount?: number;
+  costPriceAmount?: number | null;
   priceCurrency?: string;
   tracksInventory?: boolean;
   initialStock?: number | null;

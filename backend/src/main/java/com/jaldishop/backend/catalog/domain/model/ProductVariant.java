@@ -15,6 +15,7 @@ public class ProductVariant {
     private String presentationName;
     private String sku;
     private BigDecimal priceAmount;
+    private BigDecimal costPriceAmount;
     private String priceCurrency;
     private boolean tracksInventory;
     private VariantStatus status;
@@ -26,14 +27,24 @@ public class ProductVariant {
                           BigDecimal priceAmount, String priceCurrency, boolean tracksInventory,
                           VariantStatus status, List<VariantAttribute> attributes,
                           Instant createdAt, Instant updatedAt) {
+        this(id, productId, presentationName, sku, priceAmount, null, priceCurrency,
+                tracksInventory, status, attributes, createdAt, updatedAt);
+    }
+
+    public ProductVariant(UUID id, UUID productId, String presentationName, String sku,
+                          BigDecimal priceAmount, BigDecimal costPriceAmount, String priceCurrency, boolean tracksInventory,
+                          VariantStatus status, List<VariantAttribute> attributes,
+                          Instant createdAt, Instant updatedAt) {
         if (priceAmount == null || priceAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El precio debe ser mayor a cero");
         }
+        validateCostPrice(costPriceAmount);
         this.id = id;
         this.productId = productId;
         this.presentationName = presentationName;
         this.sku = (sku != null && !sku.isBlank()) ? sku.trim() : null;
         this.priceAmount = priceAmount;
+        this.costPriceAmount = costPriceAmount;
         this.priceCurrency = (priceCurrency != null && !priceCurrency.isBlank()) ? priceCurrency.trim().toUpperCase() : "PEN";
         this.tracksInventory = tracksInventory;
         this.status = status != null ? status : VariantStatus.ACTIVE;
@@ -45,6 +56,12 @@ public class ProductVariant {
     public static ProductVariant create(UUID productId, String presentationName, String sku,
                                         BigDecimal priceAmount, String priceCurrency,
                                         boolean tracksInventory, List<VariantAttribute> attributes) {
+        return create(productId, presentationName, sku, priceAmount, null, priceCurrency, tracksInventory, attributes);
+    }
+
+    public static ProductVariant create(UUID productId, String presentationName, String sku,
+                                        BigDecimal priceAmount, BigDecimal costPriceAmount, String priceCurrency,
+                                        boolean tracksInventory, List<VariantAttribute> attributes) {
         Instant now = Instant.now();
         return new ProductVariant(
                 UUID.randomUUID(),
@@ -52,6 +69,7 @@ public class ProductVariant {
                 presentationName,
                 sku,
                 priceAmount,
+                costPriceAmount,
                 priceCurrency,
                 tracksInventory,
                 VariantStatus.ACTIVE,
@@ -63,12 +81,19 @@ public class ProductVariant {
 
     public void update(String presentationName, String sku, BigDecimal priceAmount,
                        String priceCurrency, boolean tracksInventory, List<VariantAttribute> attributes) {
+        update(presentationName, sku, priceAmount, this.costPriceAmount, priceCurrency, tracksInventory, attributes);
+    }
+
+    public void update(String presentationName, String sku, BigDecimal priceAmount, BigDecimal costPriceAmount,
+                       String priceCurrency, boolean tracksInventory, List<VariantAttribute> attributes) {
         if (priceAmount == null || priceAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El precio debe ser mayor a cero");
         }
+        validateCostPrice(costPriceAmount);
         this.presentationName = presentationName;
         this.sku = (sku != null && !sku.isBlank()) ? sku.trim() : null;
         this.priceAmount = priceAmount;
+        this.costPriceAmount = costPriceAmount;
         if (priceCurrency != null && !priceCurrency.isBlank()) {
             this.priceCurrency = priceCurrency.trim().toUpperCase();
         }
@@ -77,6 +102,12 @@ public class ProductVariant {
             this.attributes = new ArrayList<>(attributes);
         }
         this.updatedAt = Instant.now();
+    }
+
+    private static void validateCostPrice(BigDecimal costPriceAmount) {
+        if (costPriceAmount != null && costPriceAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El costo unitario no puede ser negativo");
+        }
     }
 
     public void activate() {
@@ -107,6 +138,10 @@ public class ProductVariant {
 
     public BigDecimal getPriceAmount() {
         return priceAmount;
+    }
+
+    public BigDecimal getCostPriceAmount() {
+        return costPriceAmount;
     }
 
     public String getPriceCurrency() {

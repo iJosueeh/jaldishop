@@ -57,11 +57,12 @@ export function toProductItem(product: PublicProductDto, categories: CatalogCate
   };
 }
 
-async function loadStoreProducts(storePath: string): Promise<ProductItem[]> {
+async function loadStoreProducts(storePath: string, tagKey: string): Promise<ProductItem[]> {
   try {
+    const productTags = [`store-products-${tagKey}`, 'marketplace-products'];
     const [products, categories] = await Promise.all([
-      apiClient<PublicProductDto[]>(storePath + '/products', { timeoutMs: 12000, revalidate: 300 }),
-      apiClient<CatalogCategoryDto[]>(storePath + '/categories', { timeoutMs: 12000, revalidate: 300 }).catch(() => []),
+      apiClient<PublicProductDto[]>(storePath + '/products', { timeoutMs: 12000, revalidate: 300, tags: productTags }),
+      apiClient<CatalogCategoryDto[]>(storePath + '/categories', { timeoutMs: 12000, revalidate: 300, tags: productTags }).catch(() => []),
     ]);
     if (!Array.isArray(products)) return [];
     const catalogCategories = Array.isArray(categories) ? categories : [];
@@ -78,6 +79,7 @@ export const storeService = {
       const store = await apiClient<PublicStore>(`/stores/slug/${slug}`, {
         timeoutMs: 12000,
         revalidate: 300,
+        tags: [`store-${slug}`, 'stores-directory'],
       });
       if (!store) return null;
 
@@ -114,6 +116,7 @@ export const storeService = {
         params: { limit },
         timeoutMs: 4000,
         revalidate: 60,
+        tags: ['stores-directory'],
       });
       return Array.isArray(stores) ? stores : [];
     } catch {
@@ -147,11 +150,11 @@ export const storeService = {
   },
 
   getStoreProducts(storeId: string): Promise<ProductItem[]> {
-    return loadStoreProducts('/stores/' + encodeURIComponent(storeId));
+    return loadStoreProducts('/stores/' + encodeURIComponent(storeId), storeId);
   },
 
   getStoreProductsBySlug(slug: string): Promise<ProductItem[]> {
-    return loadStoreProducts('/stores/slug/' + encodeURIComponent(slug));
+    return loadStoreProducts('/stores/slug/' + encodeURIComponent(slug), slug);
   },
 
   async getStoreBySlugClient(slug: string): Promise<PublicStore | null> {
@@ -196,9 +199,10 @@ export const storeService = {
 
   async getStoreProductBySlug(storeSlug: string, productSlug: string): Promise<ProductItem | null> {
     try {
+      const productTags = [`store-products-${storeSlug}`, `product-${storeSlug}-${productSlug}`, 'marketplace-products'];
       const [product, categories] = await Promise.all([
-        apiClient<PublicProductDto>(`/stores/slug/${encodeURIComponent(storeSlug)}/products/${encodeURIComponent(productSlug)}`, { timeoutMs: 12000, revalidate: 300 }),
-        apiClient<CatalogCategoryDto[]>(`/stores/slug/${encodeURIComponent(storeSlug)}/categories`, { timeoutMs: 12000, revalidate: 300 }).catch(() => []),
+        apiClient<PublicProductDto>(`/stores/slug/${encodeURIComponent(storeSlug)}/products/${encodeURIComponent(productSlug)}`, { timeoutMs: 12000, revalidate: 300, tags: productTags }),
+        apiClient<CatalogCategoryDto[]>(`/stores/slug/${encodeURIComponent(storeSlug)}/categories`, { timeoutMs: 12000, revalidate: 300, tags: [`store-products-${storeSlug}`] }).catch(() => []),
       ]);
       return toProductItem(product, Array.isArray(categories) ? categories : []);
     } catch (error) {
@@ -267,6 +271,7 @@ export const storeService = {
         params: { q: query.trim(), limit },
         timeoutMs: 6000,
         revalidate: 60,
+        tags: ['stores-directory'],
       });
       return Array.isArray(stores) ? stores : [];
     } catch {

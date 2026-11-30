@@ -113,7 +113,7 @@ class MerchantProductVariantControllerTest {
 
         doNothing().when(storeContextService).validateStoreOwnership(any(), any());
         when(createVariantService.execute(any(CreateProductVariantCommand.class))).thenReturn(variant);
-        when(responseMapper.toResponse(variant)).thenReturn(response);
+        when(responseMapper.toMerchantResponse(variant)).thenReturn(response);
 
         String requestJson = """
                 {
@@ -189,7 +189,7 @@ class MerchantProductVariantControllerTest {
 
         doNothing().when(storeContextService).validateStoreOwnership(any(), any());
         when(getVariantsService.execute(productId, storeId)).thenReturn(List.of(variant));
-        when(responseMapper.toResponse(variant)).thenReturn(response);
+        when(responseMapper.toMerchantResponse(variant)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/merchants/stores/{storeId}/products/{productId}/variants", storeId, productId))
                 .andExpect(status().isOk())
@@ -309,7 +309,7 @@ class MerchantProductVariantControllerTest {
         ProductVariant variant = ProductVariant.create(productId, "Normal", null, new BigDecimal("1.00"), "PEN", false, List.of());
         when(createVariantService.execute(any())).thenReturn(variant);
         when(updateVariantService.execute(any())).thenReturn(variant);
-        when(responseMapper.toResponse(variant)).thenReturn(new ProductVariantResponse(
+        when(responseMapper.toMerchantResponse(variant)).thenReturn(new ProductVariantResponse(
                 variant.getId(), productId, "Normal", null, new BigDecimal("1.00"), "PEN", false,
                 "ACTIVE", List.of(), Instant.now(), Instant.now()));
         for (String attributes : List.of("[]", "null", "[{\"name\":\"" + "n".repeat(120) + "\",\"value\":\"" + "v".repeat(300) + "\"}]")) {

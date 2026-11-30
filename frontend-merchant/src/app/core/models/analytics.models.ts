@@ -88,6 +88,17 @@ export interface PreviousPeriodSummary {
   totalCommissions: number;
 }
 
+export interface ProfitabilitySummary {
+  totalCogs: number;
+  coveredSalesAmount: number;
+  totalProductsSalesAmount: number;
+  allocatedCommissionAmount: number;
+  estimatedProfit: number | null;
+  marginPct: number | null;
+  costCoveragePct: number;
+  hasCostData: boolean;
+}
+
 export interface MerchantAnalyticsSummaryResponse {
   storeId: string;
   period: PeriodResponse;
@@ -99,6 +110,7 @@ export interface MerchantAnalyticsSummaryResponse {
   commissions?: CommissionSummary;
   distributions?: MerchantAnalyticsDistributions;
   previousPeriod?: PreviousPeriodSummary;
+  profitability?: ProfitabilitySummary;
 }
 
 export type AnalyticsDateRangePreset = '7D' | '30D' | '90D' | 'CUSTOM';

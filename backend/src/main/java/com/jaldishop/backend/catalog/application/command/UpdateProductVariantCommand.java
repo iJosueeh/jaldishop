@@ -13,8 +13,24 @@ public record UpdateProductVariantCommand(
         String presentationName,
         String sku,
         BigDecimal priceAmount,
+        BigDecimal costPriceAmount,
         String priceCurrency,
         boolean tracksInventory,
         String status,
         List<VariantAttribute> attributes
-) {}
+) {
+    public UpdateProductVariantCommand(
+            UUID variantId,
+            UUID storeId,
+            UUID productId,
+            String presentationName,
+            String sku,
+            BigDecimal priceAmount,
+            String priceCurrency,
+            boolean tracksInventory,
+            String status,
+            List<VariantAttribute> attributes
+    ) {
+        this(variantId, storeId, productId, presentationName, sku, priceAmount, null, priceCurrency, tracksInventory, status, attributes);
+    }
+}

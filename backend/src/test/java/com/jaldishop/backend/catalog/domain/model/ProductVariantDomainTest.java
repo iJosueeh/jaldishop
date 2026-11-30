@@ -59,4 +59,26 @@ class ProductVariantDomainTest {
                 ProductVariant.create(productId, "Inválido", "SKU-2", new BigDecimal("-5.00"), "PEN", false, List.of())
         );
     }
+
+    @Test
+    @DisplayName("Should accept null or zero costPriceAmount and reject negative costPriceAmount")
+    void shouldValidateOptionalCostPriceAmount() {
+        UUID productId = UUID.randomUUID();
+
+        ProductVariant zeroCost = ProductVariant.create(
+                productId, "Gratis", "SKU-3", new BigDecimal("10.00"), BigDecimal.ZERO, "PEN", false, List.of()
+        );
+        assertEquals(BigDecimal.ZERO, zeroCost.getCostPriceAmount());
+
+        ProductVariant withCost = ProductVariant.create(
+                productId, "Con costo", "SKU-4", new BigDecimal("25.00"), new BigDecimal("12.50"), "PEN", false, List.of()
+        );
+        assertEquals(new BigDecimal("12.50"), withCost.getCostPriceAmount());
+
+        assertThrows(IllegalArgumentException.class, () ->
+                ProductVariant.create(
+                        productId, "Costo negativo", "SKU-5", new BigDecimal("25.00"), new BigDecimal("-0.01"), "PEN", false, List.of()
+                )
+        );
+    }
 }

@@ -144,7 +144,7 @@ class MerchantProductControllerTest {
 
         doNothing().when(storeContextService).validateStoreOwnership(any(), any());
         when(getProductsService.execute(product.getId(), storeId)).thenReturn(product);
-        when(responseMapper.toResponse(product)).thenReturn(response);
+        when(responseMapper.toMerchantResponse(product)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/merchants/stores/{storeId}/products/{productId}", storeId, product.getId()))
                 .andExpect(status().isOk())

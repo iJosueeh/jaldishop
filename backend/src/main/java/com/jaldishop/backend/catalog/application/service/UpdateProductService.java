@@ -13,6 +13,11 @@ import com.jaldishop.backend.catalog.domain.repository.ProductRepository;
 import com.jaldishop.backend.catalog.domain.enums.ProductStatus;
 import com.jaldishop.backend.shared.exception.ConflictException;
 import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
+import com.jaldishop.backend.shared.infrastructure.revalidation.MarketplaceRevalidationEvent;
+import com.jaldishop.backend.store.domain.model.Store;
+import com.jaldishop.backend.store.domain.repository.StoreRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,10 +29,24 @@ public class UpdateProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
+    private final StoreRepository storeRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public UpdateProductService(ProductRepository productRepository, CategoryRepository categoryRepository) {
+        this(productRepository, categoryRepository, null, null);
+    }
+
+    @Autowired
+    public UpdateProductService(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            StoreRepository storeRepository,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
+        this.storeRepository = storeRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public Product execute(UpdateProductCommand command) {
@@ -81,6 +100,14 @@ public class UpdateProductService {
         Product saved = productRepository.save(product);
         if (resolvedImages != null) {
             productRepository.replaceProductImages(saved.getId(), resolvedImages);
+        }
+        if (eventPublisher != null) {
+            String storeSlug = storeRepository != null
+                    ? storeRepository.findById(saved.getStoreId()).map(Store::getSlug).orElse(null)
+                    : null;
+            eventPublisher.publishEvent(
+                    MarketplaceRevalidationEvent.productUpdated(saved.getStoreId(), storeSlug, saved.getSlug())
+            );
         }
         return saved;
     }

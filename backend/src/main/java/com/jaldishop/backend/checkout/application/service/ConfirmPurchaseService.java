@@ -65,6 +65,9 @@ public class ConfirmPurchaseService {
     @Autowired(required = false)
     private com.jaldishop.backend.billing.application.service.IssueFiscalReceiptService issueFiscalReceiptService;
 
+    @Autowired(required = false)
+    private com.jaldishop.backend.catalog.domain.repository.ProductVariantRepository productVariantRepository;
+
     @Autowired
     public ConfirmPurchaseService(
             PaymentReader paymentReader,
@@ -359,6 +362,8 @@ public class ConfirmPurchaseService {
         BigDecimal deliveryLatitude = command.deliveryLatitude() != null ? command.deliveryLatitude() : payment.deliveryLatitude();
         BigDecimal deliveryLongitude = command.deliveryLongitude() != null ? command.deliveryLongitude() : payment.deliveryLongitude();
 
+        java.util.Map<UUID, BigDecimal> costByVariantId = resolveCostByVariantId(store.getId());
+
         return Order.createConfirmed(new Order.CreateData(
                 reservation.getUserId(),
                 store.getId(),
@@ -389,10 +394,24 @@ public class ConfirmPurchaseService {
                                 item.productName(),
                                 item.presentationName(),
                                 item.quantity(),
-                                item.unitPriceAmount()
+                                item.unitPriceAmount(),
+                                costByVariantId.get(item.variantId())
                         ))
                         .toList()
         ), orderNumber);
+    }
+
+    private java.util.Map<UUID, BigDecimal> resolveCostByVariantId(UUID storeId) {
+        if (productVariantRepository == null || storeId == null) {
+            return java.util.Collections.emptyMap();
+        }
+        java.util.Map<UUID, BigDecimal> result = new java.util.HashMap<>();
+        for (var variant : productVariantRepository.findByStoreId(storeId)) {
+            if (variant.getId() != null && variant.getCostPriceAmount() != null) {
+                result.put(variant.getId(), variant.getCostPriceAmount());
+            }
+        }
+        return result;
     }
 
     private void cleanupCommittedItemsFromCart(UUID userId, UUID storeId, List<CheckoutItemSnapshot> committedItems) {

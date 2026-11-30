@@ -79,6 +79,7 @@ export interface FormVariantItem {
   id: string;
   presentationName: string;
   priceAmount: number | null;
+  costPriceAmount?: number | null;
   sku: string;
   isCustomSku: boolean;
   tracksInventory: boolean;
@@ -91,6 +92,7 @@ const createInitialVariants = (): FormVariantItem[] => [
     id: 'v-1',
     presentationName: 'Estándar / Unidad',
     priceAmount: null,
+    costPriceAmount: null,
     sku: '',
     isCustomSku: false,
     tracksInventory: false,
@@ -101,6 +103,7 @@ const createInitialVariants = (): FormVariantItem[] => [
     id: 'v-2',
     presentationName: 'Pack / Familiar',
     priceAmount: null,
+    costPriceAmount: null,
     sku: '',
     isCustomSku: false,
     tracksInventory: false,
@@ -161,6 +164,7 @@ export class ProductCreateDrawer {
   // Pricing & Operational Mode
   readonly pricingMode = signal<'single' | 'multiple'>('single');
   readonly priceAmount = signal<number | null>(null);
+  readonly costPriceAmount = signal<number | null>(null);
   readonly presentationName = signal<string>('Unidad Estándar');
   readonly tracksInventory = signal<boolean>(false);
   readonly initialStock = signal<number | null>(null);
@@ -294,6 +298,7 @@ export class ProductCreateDrawer {
       id: `v-${Date.now()}`,
       presentationName: '',
       priceAmount: null,
+      costPriceAmount: null,
       sku: generateVariantSku(this.name(), '', nextIdx),
       isCustomSku: false,
       tracksInventory: false,
@@ -320,6 +325,19 @@ export class ProductCreateDrawer {
     this.formVariants.update((list) =>
       list.map((v, i) => (i === index ? { ...v, priceAmount: price } : v)),
     );
+  }
+
+  updateVariantCost(index: number, cost: number | null): void {
+    this.formVariants.update((list) =>
+      list.map((v, i) => (i === index ? { ...v, costPriceAmount: cost } : v)),
+    );
+  }
+
+  formatUnitMarginHint(price: number | null | undefined, cost: number | null | undefined): string | null {
+    if (price == null || price <= 0 || cost == null || cost < 0) return null;
+    const profit = price - cost;
+    const pct = (profit / price) * 100;
+    return `Margen bruto unitario: S/ ${profit.toFixed(2)} (${pct.toFixed(1)}%)`;
   }
 
   updateVariantSku(index: number, sku: string): void {
@@ -493,6 +511,7 @@ export class ProductCreateDrawer {
                   presentationName: v.presentationName.trim(),
                   sku: v.sku.trim() || undefined,
                   priceAmount: Number(v.priceAmount),
+                  costPriceAmount: v.costPriceAmount !== undefined && v.costPriceAmount !== null ? Number(v.costPriceAmount) : undefined,
                   priceCurrency: 'PEN',
                   tracksInventory: v.tracksInventory,
                   initialStock: v.initialStock,
@@ -511,6 +530,14 @@ export class ProductCreateDrawer {
             this.pricingMode() === 'multiple'
               ? Number(this.formVariants()[0].priceAmount)
               : Number(this.priceAmount()),
+          costPriceAmount:
+            this.pricingMode() === 'multiple'
+              ? (this.formVariants()[0].costPriceAmount !== undefined && this.formVariants()[0].costPriceAmount !== null
+                  ? Number(this.formVariants()[0].costPriceAmount)
+                  : undefined)
+              : (this.costPriceAmount() !== undefined && this.costPriceAmount() !== null
+                  ? Number(this.costPriceAmount())
+                  : undefined),
           priceCurrency: 'PEN',
           tracksInventory:
             this.pricingMode() === 'multiple'
@@ -610,6 +637,7 @@ export class ProductCreateDrawer {
     this.newCategoryName.set('');
     this.pricingMode.set('single');
     this.priceAmount.set(null);
+    this.costPriceAmount.set(null);
     this.presentationName.set('Unidad Estándar');
     this.formVariants.set(createInitialVariants());
     this.sku.set('');

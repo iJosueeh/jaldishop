@@ -52,6 +52,33 @@ public class ProductResponseMapper {
             Map<UUID, Integer> availableQuantitiesByVariantId,
             List<String> orderedImages
     ) {
+        return mapResponse(product, variants, availableQuantitiesByVariantId, orderedImages, false);
+    }
+
+    public ProductResponse toMerchantResponse(Product product) {
+        return mapResponse(product, null, Collections.emptyMap(), null, true);
+    }
+
+    public ProductResponse toMerchantResponse(Product product, List<ProductVariant> variants) {
+        return mapResponse(product, variants, Collections.emptyMap(), null, true);
+    }
+
+    public ProductResponse toMerchantResponse(
+            Product product,
+            List<ProductVariant> variants,
+            Map<UUID, Integer> availableQuantitiesByVariantId,
+            List<String> orderedImages
+    ) {
+        return mapResponse(product, variants, availableQuantitiesByVariantId, orderedImages, true);
+    }
+
+    private ProductResponse mapResponse(
+            Product product,
+            List<ProductVariant> variants,
+            Map<UUID, Integer> availableQuantitiesByVariantId,
+            List<String> orderedImages,
+            boolean includeCostPrice
+    ) {
         if (product == null) {
             return null;
         }
@@ -62,7 +89,9 @@ public class ProductResponseMapper {
 
         List<ProductVariantResponse> variantResponses = variants != null
                 ? variants.stream()
-                .map(variant -> variantResponseMapper.toResponse(variant, stockMap.get(variant.getId())))
+                .map(variant -> includeCostPrice
+                        ? variantResponseMapper.toMerchantResponse(variant, stockMap.get(variant.getId()))
+                        : variantResponseMapper.toResponse(variant, stockMap.get(variant.getId())))
                 .toList()
                 : Collections.emptyList();
 

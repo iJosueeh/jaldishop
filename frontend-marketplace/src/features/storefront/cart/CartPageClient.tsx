@@ -109,7 +109,7 @@ export function CartPageClient() {
     queryKey: ['cart-selected-store', selectedEntry?.store.slug],
     queryFn: () => storeService.getStoreBySlugClient(selectedEntry!.store.slug),
     enabled: Boolean(selectedEntry?.store.slug),
-    staleTime: 60_000,
+    staleTime: 30_000,
     retry: false,
   });
 

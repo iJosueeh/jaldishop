@@ -87,4 +87,23 @@ class ProductResponseMapperTest {
     void shouldReturnNullWhenProductIsNull() {
         assertNull(mapper.toResponse(null));
     }
+
+    @Test
+    @DisplayName("Should hide costPriceAmount in public response and expose it in merchant response")
+    void shouldHideCostPriceInPublicResponseAndExposeInMerchantResponse() {
+        UUID storeId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        Product product = Product.create(storeId, categoryId, "Cheesecake", "cheesecake", "Desc", "https://img.png");
+
+        ProductVariant v1 = ProductVariant.create(
+                product.getId(), "Porción", "SKU-1", new java.math.BigDecimal("20.00"),
+                new java.math.BigDecimal("8.50"), "PEN", false, null
+        );
+
+        ProductResponse publicResponse = mapper.toResponse(product, java.util.List.of(v1));
+        assertNull(publicResponse.variants().get(0).costPriceAmount());
+
+        ProductResponse merchantResponse = mapper.toMerchantResponse(product, java.util.List.of(v1));
+        assertEquals(new java.math.BigDecimal("8.50"), merchantResponse.variants().get(0).costPriceAmount());
+    }
 }

@@ -37,6 +37,9 @@ public class ProductVariantEntity {
     @Column(name = "price_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal priceAmount;
 
+    @Column(name = "cost_price_amount", precision = 12, scale = 2)
+    private BigDecimal costPriceAmount;
+
     @Column(name = "price_currency", nullable = false, length = 3)
     private String priceCurrency;
 
@@ -127,6 +130,14 @@ public class ProductVariantEntity {
 
     public void setPriceAmount(BigDecimal priceAmount) {
         this.priceAmount = priceAmount;
+    }
+
+    public BigDecimal getCostPriceAmount() {
+        return costPriceAmount;
+    }
+
+    public void setCostPriceAmount(BigDecimal costPriceAmount) {
+        this.costPriceAmount = costPriceAmount;
     }
 
     public String getPriceCurrency() {

@@ -5,8 +5,11 @@ import com.jaldishop.backend.store.domain.model.StoreCategory;
 import com.jaldishop.backend.store.domain.repository.StoreCategoryRepository;
 
 import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
+import com.jaldishop.backend.shared.infrastructure.revalidation.MarketplaceRevalidationEvent;
 import com.jaldishop.backend.store.domain.model.Store;
 import com.jaldishop.backend.store.domain.repository.StoreRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +18,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdateStoreService {
 
     private final StoreRepository storeRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public UpdateStoreService(StoreRepository storeRepository) {
+        this(storeRepository, null);
+    }
+
+    @Autowired
+    public UpdateStoreService(StoreRepository storeRepository, ApplicationEventPublisher eventPublisher) {
         this.storeRepository = storeRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public Store execute(UpdateStoreCommand command) {
@@ -45,7 +55,11 @@ public class UpdateStoreService {
                 command.categoryIds()
         );
 
-        return storeRepository.save(store);
+        Store saved = storeRepository.save(store);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(MarketplaceRevalidationEvent.storeUpdated(saved.getId(), saved.getSlug()));
+        }
+        return saved;
     }
 
 }

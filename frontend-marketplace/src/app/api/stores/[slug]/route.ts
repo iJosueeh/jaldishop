@@ -21,7 +21,7 @@ export async function GET(
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      next: { revalidate: 60 },
+      next: { revalidate: 60, tags: [`store-${slug}`, 'stores-directory'] },
       signal: AbortSignal.timeout(8000),
     });
 
@@ -36,7 +36,7 @@ export async function GET(
     return NextResponse.json(store, {
       status: 200,
       headers: {
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+        'Cache-Control': 'public, max-age=0, s-maxage=15, stale-while-revalidate=30',
       },
     });
   } catch {
