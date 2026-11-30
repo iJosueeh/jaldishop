@@ -29,6 +29,7 @@ interface FetchOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   timeoutMs?: number;
   revalidate?: number | false;
+  tags?: string[];
 }
 
 /**
@@ -38,7 +39,7 @@ export async function apiClient<T>(
   endpoint: string,
   options: FetchOptions = {}
 ): Promise<T> {
-  const { params, timeoutMs = 10000, headers, baseUrl = env.apiUrl, revalidate, ...customConfig } = options;
+  const { params, timeoutMs = 10000, headers, baseUrl = env.apiUrl, revalidate, tags, ...customConfig } = options;
 
   let url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
@@ -63,7 +64,7 @@ export async function apiClient<T>(
     Accept: 'application/json',
   };
 
-  const fetchConfig: RequestInit & { next?: { revalidate?: number | false } } = {
+  const fetchConfig: RequestInit & { next?: { revalidate?: number | false; tags?: string[] } } = {
     ...customConfig,
     headers: {
       ...defaultHeaders,
@@ -72,8 +73,11 @@ export async function apiClient<T>(
     signal: controller.signal,
   };
 
-  if (revalidate !== undefined) {
-    fetchConfig.next = { revalidate };
+  if (revalidate !== undefined || (tags && tags.length > 0)) {
+    fetchConfig.next = {
+      ...(revalidate !== undefined ? { revalidate } : {}),
+      ...(tags && tags.length > 0 ? { tags } : {}),
+    };
   }
 
   try {

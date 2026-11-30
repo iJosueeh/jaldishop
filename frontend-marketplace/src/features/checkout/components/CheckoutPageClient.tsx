@@ -84,7 +84,7 @@ export function CheckoutPageClient() {
     queryKey: ['checkout-store', targetSlug],
     queryFn: () => storeService.getStoreBySlugClient(targetSlug),
     enabled: Boolean(targetSlug),
-    staleTime: 60_000,
+    staleTime: 30_000,
     retry: false,
   });
 

@@ -12,7 +12,7 @@ interface StoreBannerProps {
 }
 
 export function StoreBanner({ bannerUrl, storeName }: StoreBannerProps) {
-  const [hasError, setHasError] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const handleShare = () => {
     if (typeof window !== 'undefined') {
@@ -24,21 +24,22 @@ export function StoreBanner({ bannerUrl, storeName }: StoreBannerProps) {
     }
   };
 
-  const showImage = bannerUrl && !hasError;
+  const validBannerUrl = bannerUrl && failedUrl !== bannerUrl ? bannerUrl : null;
 
   return (
     <div className="relative w-full h-64 sm:h-76 lg:h-88 bg-[#003d31] overflow-hidden">
       {/* Portada Fotográfica Luminosa y Nítida */}
-      {showImage ? (
+      {validBannerUrl ? (
         <div className="absolute inset-0">
           <Image
-            src={bannerUrl}
+            key={validBannerUrl}
+            src={validBannerUrl}
             alt={`Portada de ${storeName}`}
             fill
             priority
             sizes="100vw"
             className="object-cover object-center transition-transform duration-700 hover:scale-105"
-            onError={() => setHasError(true)}
+            onError={() => setFailedUrl(validBannerUrl)}
           />
           {/* Scrim sutil: protege la legibilidad de navegación manteniendo el brillo natural del pan y la tienda */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/40" />
