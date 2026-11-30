@@ -1,6 +1,7 @@
 package com.jaldishop.backend.capacity.domain.model;
 
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Value Object inmutable que representa un rango o período horario de capacidad.
@@ -42,5 +43,27 @@ public record CapacityPeriod(LocalTime startTime, LocalTime endTime) {
             return false;
         }
         return !reqStartTime.isBefore(startTime) && !reqEndTime.isAfter(endTime);
+    }
+
+    /**
+     * Evalúa solapamiento bajo intervalos semiabiertos [startTime, endTime),
+     * considerando jornada completa (null, null) como [00:00, 24:00).
+     */
+    public boolean overlaps(CapacityPeriod other) {
+        if (other == null) {
+            return false;
+        }
+        if (this.isAllDay() || other.isAllDay()) {
+            return true;
+        }
+        return this.startTime.isBefore(other.endTime) && this.endTime.isAfter(other.startTime);
+    }
+
+    public String formatRange() {
+        if (isAllDay()) {
+            return "Todo el día";
+        }
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("HH:mm");
+        return startTime.format(fmt) + " - " + endTime.format(fmt);
     }
 }

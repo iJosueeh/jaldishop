@@ -9,6 +9,8 @@ public final class CapacityErrorCodes {
     public static final String CAPACITY_UNAVAILABLE = "CAPACITY_UNAVAILABLE";
     public static final String CAPACITY_EXHAUSTED = "CAPACITY_EXHAUSTED";
     public static final String CAPACITY_OVERLAP = "CAPACITY_OVERLAP";
+    public static final String CAPACITY_SLOT_OVERLAP = "CAPACITY_SLOT_OVERLAP";
+    public static final String CAPACITY_EXCEPTION_OVERLAP = "CAPACITY_EXCEPTION_OVERLAP";
     public static final String ALREADY_RESERVED = "ALREADY_RESERVED";
     public static final String RESERVATION_EXPIRED = "RESERVATION_EXPIRED";
     public static final String RESERVATION_COMMITTED = "RESERVATION_COMMITTED";

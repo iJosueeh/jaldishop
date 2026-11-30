@@ -1,7 +1,16 @@
 package com.jaldishop.backend.capacity.infrastructure.persistence;
 
+import com.jaldishop.backend.capacity.application.configuration.command.CreateCapacityConfigurationCommand;
+import com.jaldishop.backend.capacity.application.configuration.command.CreateCapacityExceptionCommand;
+import com.jaldishop.backend.capacity.application.configuration.service.CreateCapacityConfigurationService;
+import com.jaldishop.backend.capacity.application.configuration.service.CreateCapacityExceptionService;
+import com.jaldishop.backend.capacity.application.configuration.service.ToggleCapacityConfigurationStatusService;
 import com.jaldishop.backend.capacity.application.occupancy.service.GetMerchantStoreCapacityOccupancyService;
+import com.jaldishop.backend.capacity.domain.CapacityErrorCodes;
+import com.jaldishop.backend.capacity.domain.model.CapacityConfiguration;
+import com.jaldishop.backend.capacity.domain.model.CapacityException;
 import com.jaldishop.backend.capacity.web.dto.MerchantStoreCapacityOccupancyResponse;
+import com.jaldishop.backend.shared.exception.ConflictException;
 import com.jaldishop.backend.testutil.TestPostgresConfig;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +35,10 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -78,6 +91,15 @@ class MerchantCapacityPostgresIntegrationTest {
 
     @Autowired
     private GetMerchantStoreCapacityOccupancyService occupancyService;
+
+    @Autowired
+    private CreateCapacityConfigurationService createConfigService;
+
+    @Autowired
+    private ToggleCapacityConfigurationStatusService toggleConfigService;
+
+    @Autowired
+    private CreateCapacityExceptionService createExceptionService;
 
     @BeforeAll
     static void seedDatabase() throws SQLException {
@@ -316,6 +338,83 @@ class MerchantCapacityPostgresIntegrationTest {
         assertThat(response.slots().get(2).startTime()).isEqualTo(LocalTime.of(14, 0));
         assertThat(response.slots().get(1).occupiedCapacity()).isEqualTo(2);
         assertThat(response.slots().get(1).effectiveCapacity()).isEqualTo(8);
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("C7: Contiguas permitidas, solapamiento y reactivación bloqueados, y concurrencia serializada en Postgres")
+    void shouldEnforceOverlapAndConcurrencyInPostgres() throws Exception {
+        // Día 3 (miércoles) limpio en storeAId
+        CapacityConfiguration slot1 = createConfigService.execute(
+                new CreateCapacityConfigurationCommand(storeAId, 3, LocalTime.of(9, 0), LocalTime.of(12, 0), 10));
+        createdConfigIds.add(slot1.getId());
+
+        // Contigua 12:00 - 15:00 debe permitirse
+        CapacityConfiguration slot2 = createConfigService.execute(
+                new CreateCapacityConfigurationCommand(storeAId, 3, LocalTime.of(12, 0), LocalTime.of(15, 0), 12));
+        createdConfigIds.add(slot2.getId());
+
+        // Solapada 11:00 - 13:00 debe fallar con ConflictException CAPACITY_SLOT_OVERLAP
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> createConfigService.execute(
+                        new CreateCapacityConfigurationCommand(storeAId, 3, LocalTime.of(11, 0), LocalTime.of(13, 0), 8)))
+                .isInstanceOf(ConflictException.class)
+                .satisfies(ex -> assertThat(((ConflictException) ex).getCode())
+                        .isEqualTo(CapacityErrorCodes.CAPACITY_SLOT_OVERLAP));
+
+        // Pausar slot1, crear 10:00 - 11:00 activa, intentar reactivar slot1 -> bloqueada
+        toggleConfigService.deactivate(slot1.getId(), storeAId);
+        CapacityConfiguration slotMid = createConfigService.execute(
+                new CreateCapacityConfigurationCommand(storeAId, 3, LocalTime.of(10, 0), LocalTime.of(11, 0), 6));
+        createdConfigIds.add(slotMid.getId());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> toggleConfigService.activate(slot1.getId(), storeAId))
+                .isInstanceOf(ConflictException.class);
+
+        // Excepciones en fecha futura: cierre allDay bloquea nueva excepción en la misma fecha
+        LocalDate excDate = LocalDate.of(2027, 6, 15);
+        CapacityException excClosure = createExceptionService.execute(
+                new CreateCapacityExceptionCommand(storeAId, excDate, null, null, 0, "Feriado"));
+        createdExceptionIds.add(excClosure.getId());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> createExceptionService.execute(
+                        new CreateCapacityExceptionCommand(storeAId, excDate, LocalTime.of(9, 0), LocalTime.of(12, 0), 5, "Turno")))
+                .isInstanceOf(ConflictException.class)
+                .satisfies(ex -> assertThat(((ConflictException) ex).getCode())
+                        .isEqualTo(CapacityErrorCodes.CAPACITY_EXCEPTION_OVERLAP));
+
+        // Concurrencia: 2 hilos intentando crear exactamente 09:00 - 12:00 en día 4 simultáneamente
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Throwable>> futures = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                go.await();
+                try {
+                    CapacityConfiguration created = createConfigService.execute(
+                            new CreateCapacityConfigurationCommand(storeBId, 4, LocalTime.of(9, 0), LocalTime.of(12, 0), 10));
+                    createdConfigIds.add(created.getId());
+                    return null;
+                } catch (Throwable t) {
+                    return t;
+                }
+            }));
+        }
+        ready.await();
+        go.countDown();
+
+        List<Throwable> errors = new ArrayList<>();
+        for (Future<Throwable> f : futures) {
+            Throwable t = f.get();
+            if (t != null) {
+                errors.add(t);
+            }
+        }
+        pool.shutdown();
+
+        assertThat(errors).hasSize(1);
+        assertThat(errors.get(0)).isInstanceOf(ConflictException.class);
     }
 
     private static void createCapacityException(Connection conn, UUID storeId, LocalDate serviceDate,

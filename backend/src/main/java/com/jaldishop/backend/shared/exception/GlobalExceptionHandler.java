@@ -1,5 +1,6 @@
 package com.jaldishop.backend.shared.exception;
 
+import com.jaldishop.backend.capacity.domain.CapacityErrorCodes;
 import com.jaldishop.backend.payment.domain.PaymentErrorCodes;
 import com.jaldishop.backend.payment.infrastructure.client.mercadopago.MercadoPagoException;
 import jakarta.validation.ConstraintViolationException;
@@ -344,6 +345,9 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         log.warn("Violación de integridad de datos detectada: {}", ex.getMessage());
+        if (hasSqlState(ex, "23P01")) {
+            return handleExclusionViolation(ex);
+        }
         if (hasSqlState(ex, "23505") || isUniqueConstraintMessage(ex)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(
                     new ApiError(SharedErrorCodes.RESOURCE_CONFLICT,
@@ -405,6 +409,52 @@ public class GlobalExceptionHandler {
             if (message != null && (message.contains("23505")
                     || message.toLowerCase().contains("duplicate key")
                     || message.toLowerCase().contains("unique constraint"))) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private ResponseEntity<ApiError> handleExclusionViolation(DataIntegrityViolationException ex) {
+        String constraint = extractConstraintName(ex);
+        if ("ex_capacity_configurations_no_overlap".equalsIgnoreCase(constraint)
+                || containsIgnoreCase(ex, "ex_capacity_configurations_no_overlap")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new ApiError(CapacityErrorCodes.CAPACITY_SLOT_OVERLAP,
+                            "El horario se cruza con una franja horaria activa existente para este día.")
+            );
+        }
+        if ("ex_capacity_exceptions_no_overlap".equalsIgnoreCase(constraint)
+                || containsIgnoreCase(ex, "ex_capacity_exceptions_no_overlap")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new ApiError(CapacityErrorCodes.CAPACITY_EXCEPTION_OVERLAP,
+                            "La excepción se cruza con otra excepción activa existente para esta fecha.")
+            );
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                new ApiError(SharedErrorCodes.RESOURCE_CONFLICT,
+                        "El recurso entra en conflicto de rango o exclusión con un registro existente.")
+        );
+    }
+
+    private String extractConstraintName(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof org.hibernate.exception.ConstraintViolationException cve
+                    && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+            current = current.getCause();
+        }
+        return null;
+    }
+
+    private boolean containsIgnoreCase(Throwable throwable, String needle) {
+        String lowerNeedle = needle.toLowerCase();
+        Throwable current = throwable;
+        while (current != null) {
+            if (current.getMessage() != null && current.getMessage().toLowerCase().contains(lowerNeedle)) {
                 return true;
             }
             current = current.getCause();

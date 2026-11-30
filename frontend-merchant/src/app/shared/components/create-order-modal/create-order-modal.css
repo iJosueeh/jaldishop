@@ -1,3 +1,18 @@
+/* Prevención de scroll chaining sobre el fondo del modal */
+.modal-backdrop {
+  overscroll-behavior: contain;
+}
+
+.modal-panel {
+  overscroll-behavior: contain;
+}
+
+/* Scrollbar sutil alineado a la paleta Warm Modern Retail */
+.modal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-outline-variant) transparent;
+}
+
 /* Prevención de spinners de número y scrolls no deseados */
 input[type='number']::-webkit-outer-spin-button,
 input[type='number']::-webkit-inner-spin-button {
@@ -8,4 +23,14 @@ input[type='number']::-webkit-inner-spin-button {
 input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-fade-out,
+  .animate-scale-up,
+  .modal-dialog-exit {
+    animation: none !important;
+    transition: none !important;
+  }
 }

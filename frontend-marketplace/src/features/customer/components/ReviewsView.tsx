@@ -97,14 +97,23 @@ export function ReviewsView() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6" data-testid="reviews-loading" role="status" aria-busy="true" aria-label="Cargando reseñas">
-        <div className="h-10 w-48 bg-[#f0eae0] rounded-lg animate-pulse" />
-        <div className="space-y-4">
-          {[1, 2, 3].map((i) => (
+      <div className="skeleton-container space-y-6" data-testid="reviews-loading" role="status" aria-busy="true" aria-label="Cargando reseñas">
+        <div className="skeleton-shimmer h-9 w-48 rounded-lg" />
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-32 bg-white rounded-xl border border-[#e7e0d6] animate-pulse"
-            />
+              className="bg-retail-card rounded-xl border border-retail-border p-5 space-y-4"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="skeleton-shimmer w-14 h-14 rounded-lg shrink-0" />
+                <div className="space-y-2 flex-1">
+                  <div className="skeleton-shimmer h-4 w-44 rounded-md" />
+                  <div className="skeleton-shimmer h-3.5 w-32 rounded-md" />
+                </div>
+              </div>
+              <div className="skeleton-shimmer h-14 w-full rounded-lg" />
+            </div>
           ))}
         </div>
       </div>
@@ -243,7 +252,7 @@ export function ReviewsView() {
               }}
               aria-label="Buscar reseñas"
               placeholder="Buscar por producto, comercio o comentario..."
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2]/50 focus:bg-white text-sm text-[#1c1917] placeholder-[#78716c] focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-retail-border bg-retail-surface/50 focus:bg-white text-base sm:text-sm text-retail-ink placeholder-retail-ink-subtle focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 

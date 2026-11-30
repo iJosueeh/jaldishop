@@ -6,7 +6,10 @@ export interface ListNotificationsParams {
 }
 
 export const customerNotificationService = {
-  async listNotifications(params: ListNotificationsParams = {}): Promise<CustomerNotification[]> {
+  async listNotifications(
+    params: ListNotificationsParams = {},
+    signal?: AbortSignal
+  ): Promise<CustomerNotification[]> {
     const page = params.page ?? 0;
     const size = params.size ?? 20;
     const res = await fetch(`/api/customer/notifications?page=${page}&size=${size}`, {
@@ -15,6 +18,7 @@ export const customerNotificationService = {
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
+      ...(signal ? { signal } : {}),
     });
 
     if (!res.ok) {
@@ -25,13 +29,14 @@ export const customerNotificationService = {
     return res.json();
   },
 
-  async getUnreadCount(): Promise<UnreadNotificationsCount> {
+  async getUnreadCount(signal?: AbortSignal): Promise<UnreadNotificationsCount> {
     const res = await fetch('/api/customer/notifications/unread-count', {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
+      ...(signal ? { signal } : {}),
     });
 
     if (!res.ok) {

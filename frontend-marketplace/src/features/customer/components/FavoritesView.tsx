@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Heart,
   Store,
@@ -12,6 +13,7 @@ import {
   Clock,
   Compass,
   Search,
+  Package,
 } from 'lucide-react';
 import { useCustomerFavorites } from '../hooks/useCustomerFavorites';
 import { AccountPageHeader } from './AccountPageHeader';
@@ -19,6 +21,7 @@ import { AccountEmptyState } from './AccountEmptyState';
 import { AccountPagination } from './AccountPagination';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
+import { Skeleton } from '@/shared/components/ui/Skeleton';
 import { cn } from '@/shared/utils/cn';
 
 type AvailabilityFilter = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE';
@@ -30,7 +33,7 @@ export function FavoritesView() {
   const [availability, setAvailability] = useState<AvailabilityFilter>('ALL');
   const [page, setPage] = useState(1);
 
-  const { favorites, isLoading, error, removeFavorite, reload } = useCustomerFavorites();
+  const { favorites, isLoading, error, removeFavorite, isRemoving, reload } = useCustomerFavorites();
 
   const filteredFavorites = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -91,7 +94,7 @@ export function FavoritesView() {
               }}
               aria-label="Buscar favoritos"
               placeholder="Buscar por producto o comercio..."
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2]/50 focus:bg-white text-sm text-[#1c1917] placeholder-[#78716c] focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-retail-border bg-retail-surface/50 focus:bg-white text-base sm:text-sm text-retail-ink placeholder-retail-ink-subtle focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 
@@ -136,19 +139,22 @@ export function FavoritesView() {
           role="status"
           aria-busy="true"
           aria-label="Cargando favoritos"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 animate-pulse"
+          className="skeleton-container grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4"
         >
-          {[1, 2, 3].map((n) => (
+          {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="h-48 bg-white rounded-xl border border-[#e7e0d6] p-5 flex flex-col justify-between"
+              className="rounded-xl bg-retail-card border border-retail-border overflow-hidden flex flex-col justify-between"
             >
-              <div className="space-y-3">
-                <div className="h-4 w-28 bg-[#f0eae0] rounded-md" />
-                <div className="h-5 w-40 bg-[#f0eae0] rounded-md" />
-                <div className="h-3 w-20 bg-[#f7f3ec] rounded-full" />
+              <Skeleton tone="warm" className="aspect-[16/10] w-full rounded-none" />
+              <div className="p-4 space-y-3">
+                <Skeleton tone="warm" className="h-3.5 w-28" />
+                <Skeleton tone="warm" className="h-5 w-4/5" />
+                <div className="pt-3 border-t border-retail-border/70 flex items-center justify-between gap-2">
+                  <Skeleton tone="warm" className="h-6 w-20" />
+                  <Skeleton tone="warm" className="h-9 w-24 rounded-lg" />
+                </div>
               </div>
-              <div className="h-10 w-full bg-[#f7f3ec] rounded-lg" />
             </div>
           ))}
         </div>
@@ -218,64 +224,109 @@ export function FavoritesView() {
 
       {!isLoading && !error && paginatedFavorites.length > 0 && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {paginatedFavorites.map((item) => (
-              <article
-                key={item.productId}
-                className="flex flex-col justify-between rounded-xl bg-white border border-[#e7e0d6] hover:border-[#005141]/40 transition-colors p-5"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+            {paginatedFavorites.map((item) => {
+              const addedDateLabel = item.addedAt
+                ? new Date(item.addedAt).toLocaleDateString('es-PE', {
+                    day: '2-digit',
+                    month: 'short',
+                  })
+                : null;
+
+              return (
+                <article
+                  key={item.productId}
+                  className="group flex flex-col justify-between rounded-xl bg-retail-card border border-retail-border hover:border-retail-primary/40 transition-colors overflow-hidden"
+                >
+                  {/* Cabecera visual del producto */}
+                  <div className="relative aspect-[16/10] w-full bg-retail-muted border-b border-retail-border overflow-hidden">
                     <Link
                       href={`/tienda/${item.storeSlug}`}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf7f2] hover:bg-[#f0fdfa] border border-[#e7e0d6] text-[#1c1917] hover:text-[#005141] text-xs font-semibold transition-colors truncate max-w-[200px]"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      className="block w-full h-full"
                     >
-                      <Store className="w-3.5 h-3.5 text-[#57534e] shrink-0" />
-                      <span className="truncate">{item.storeName}</span>
+                      {item.productImageUrl ? (
+                        <Image
+                          src={item.productImageUrl}
+                          alt={item.productName}
+                          fill
+                          className="object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-retail-ink-subtle">
+                          <Package className="w-7 h-7" aria-hidden="true" />
+                          <span className="text-[11px] font-medium truncate max-w-[80%] px-2">
+                            {item.storeName}
+                          </span>
+                        </div>
+                      )}
                     </Link>
+
+                    <div className="absolute top-2.5 left-2.5">
+                      <Badge variant={item.isAvailable ? 'jade' : 'default'} size="sm" className="shadow-xs">
+                        {item.isAvailable ? 'Disponible' : 'Sin cupo temporal'}
+                      </Badge>
+                    </div>
 
                     <button
                       type="button"
                       onClick={() => removeFavorite(item.productId)}
+                      disabled={isRemoving}
                       aria-label={`Quitar ${item.productName} de favoritos`}
                       title="Eliminar de favoritos"
-                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#57534e] hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                      className="absolute top-2 right-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-white/90 backdrop-blur-xs border border-retail-border text-retail-ink-muted hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
 
-                  <h2 className="font-semibold text-[#1c1917] text-base leading-snug hover:text-[#005141] transition-colors">
-                    <Link href={`/tienda/${item.storeSlug}`}>{item.productName}</Link>
-                  </h2>
+                  {/* Cuerpo de la tarjeta */}
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-xs text-retail-ink-muted min-w-0">
+                        <Link
+                          href={`/tienda/${item.storeSlug}`}
+                          className="inline-flex items-center gap-1.5 font-semibold text-retail-ink-muted hover:text-retail-primary transition-colors truncate min-w-0"
+                        >
+                          <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{item.storeName}</span>
+                        </Link>
+                        {addedDateLabel && (
+                          <span className="text-[11px] text-retail-ink-subtle tabular-nums shrink-0">
+                            {addedDateLabel}
+                          </span>
+                        )}
+                      </div>
 
-                  <div>
-                    <Badge variant={item.isAvailable ? 'jade' : 'default'} size="sm">
-                      {item.isAvailable ? 'Disponible' : 'Sin cupo temporal'}
-                    </Badge>
+                      <h2 className="font-semibold text-retail-ink text-base leading-snug line-clamp-2 hover:text-retail-primary transition-colors">
+                        <Link href={`/tienda/${item.storeSlug}`}>{item.productName}</Link>
+                      </h2>
+                    </div>
+
+                    <div className="pt-3 border-t border-retail-border/70 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-semibold text-retail-ink-subtle uppercase tracking-wider block">
+                          Desde
+                        </span>
+                        <span className="text-lg font-bold tabular-nums text-retail-ink">
+                          S/ {Number(item.minPrice).toFixed(2)}
+                        </span>
+                      </div>
+
+                      <Link
+                        href={`/tienda/${item.storeSlug}`}
+                        className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-retail-primary bg-[#f0fdfa] hover:bg-[#ccfbf1] border border-[#ccfbf1] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-retail-primary"
+                      >
+                        <span>Ver producto</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-[#e7e0d6]/70 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#78716c] uppercase tracking-wider block">
-                      Desde
-                    </span>
-                    <span className="text-lg font-bold tabular-nums text-[#1c1917]">
-                      S/ {Number(item.minPrice).toFixed(2)}
-                    </span>
-                  </div>
-
-                  <Link
-                    href={`/tienda/${item.storeSlug}`}
-                    className="min-h-[44px] inline-flex items-center gap-1 px-3.5 rounded-lg text-xs font-semibold text-[#005141] bg-[#f0fdfa] hover:bg-[#ccfbf1] border border-[#ccfbf1] transition-colors"
-                  >
-                    <span>Ver producto</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
 
           <AccountPagination

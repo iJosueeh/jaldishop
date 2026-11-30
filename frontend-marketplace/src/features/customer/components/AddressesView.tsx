@@ -108,22 +108,19 @@ export function AddressesView() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6 w-full" role="status" aria-busy="true" aria-label="Cargando direcciones">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#e7e0d6]">
-          <Skeleton className="h-7 w-48 bg-[#f0eae0]" />
-          <Skeleton className="h-11 w-40 bg-[#f0eae0] rounded-full" />
+      <div className="skeleton-container space-y-6 w-full" role="status" aria-busy="true" aria-label="Cargando direcciones">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-retail-border">
+          <Skeleton tone="warm" className="h-7 w-48" />
+          <Skeleton tone="warm" className="h-11 w-40 rounded-full" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          <div className="p-6 rounded-xl bg-white border border-[#e7e0d6] space-y-4">
-            <Skeleton className="h-6 w-32 bg-[#f0eae0]" />
-            <Skeleton className="h-4 w-48 bg-[#f0eae0]" />
-            <Skeleton className="h-4 w-full bg-[#f0eae0]" />
-          </div>
-          <div className="p-6 rounded-xl bg-white border border-[#e7e0d6] space-y-4">
-            <Skeleton className="h-6 w-32 bg-[#f0eae0]" />
-            <Skeleton className="h-4 w-48 bg-[#f0eae0]" />
-            <Skeleton className="h-4 w-full bg-[#f0eae0]" />
-          </div>
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="p-6 rounded-xl bg-retail-card border border-retail-border space-y-4">
+              <Skeleton tone="warm" className="h-6 w-32" />
+              <Skeleton tone="warm" className="h-4 w-48" />
+              <Skeleton tone="warm" className="h-4 w-full" />
+            </div>
+          ))}
         </div>
       </div>
     );

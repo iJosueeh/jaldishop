@@ -77,4 +77,23 @@ class CapacityPeriodTest {
         assertTrue(slot.contains(LocalTime.of(9, 0), LocalTime.of(13, 0)));
         assertTrue(slot.contains(LocalTime.of(10, 0), LocalTime.of(12, 0)));
     }
+
+    @Test
+    @DisplayName("overlaps debe permitir franjas contiguas y detectar solapamientos parciales, totales y día completo")
+    void shouldDetectOverlapsWithHalfOpenIntervals() {
+        CapacityPeriod morning = CapacityPeriod.of(LocalTime.of(9, 0), LocalTime.of(12, 0));
+        CapacityPeriod afternoon = CapacityPeriod.of(LocalTime.of(12, 0), LocalTime.of(15, 0));
+        CapacityPeriod partial = CapacityPeriod.of(LocalTime.of(11, 0), LocalTime.of(13, 0));
+        CapacityPeriod contained = CapacityPeriod.of(LocalTime.of(10, 0), LocalTime.of(11, 0));
+        CapacityPeriod allDay = CapacityPeriod.allDay();
+
+        assertFalse(morning.overlaps(afternoon));
+        assertFalse(afternoon.overlaps(morning));
+        assertTrue(morning.overlaps(partial));
+        assertTrue(morning.overlaps(contained));
+        assertTrue(morning.overlaps(allDay));
+        assertTrue(allDay.overlaps(afternoon));
+        assertEquals("09:00 - 12:00", morning.formatRange());
+        assertEquals("Todo el día", allDay.formatRange());
+    }
 }

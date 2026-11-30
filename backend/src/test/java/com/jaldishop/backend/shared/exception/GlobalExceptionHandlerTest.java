@@ -1,5 +1,6 @@
 package com.jaldishop.backend.shared.exception;
 
+import com.jaldishop.backend.capacity.domain.CapacityErrorCodes;
 import com.jaldishop.backend.payment.domain.PaymentErrorCodes;
 import com.jaldishop.backend.payment.infrastructure.client.mercadopago.MercadoPagoException;
 import jakarta.validation.Valid;
@@ -133,6 +134,22 @@ class GlobalExceptionHandlerTest {
         public String dataIntegrityUnique() {
             SQLException sqlEx = new SQLException("duplicate key value violates unique constraint uq_users_email", "23505");
             throw new DataIntegrityViolationException("Unique collision", sqlEx);
+        }
+
+        @GetMapping("/data-integrity-exclusion-slot")
+        public String dataIntegrityExclusionSlot() {
+            SQLException sqlEx = new SQLException(
+                    "ERROR: conflicting key value violates exclusion constraint \"ex_capacity_configurations_no_overlap\"",
+                    "23P01");
+            throw new DataIntegrityViolationException("Exclusion violation", sqlEx);
+        }
+
+        @GetMapping("/data-integrity-exclusion-exception")
+        public String dataIntegrityExclusionException() {
+            SQLException sqlEx = new SQLException(
+                    "ERROR: conflicting key value violates exclusion constraint \"ex_capacity_exceptions_no_overlap\"",
+                    "23P01");
+            throw new DataIntegrityViolationException("Exclusion violation", sqlEx);
         }
 
         @GetMapping("/data-integrity-fk")
@@ -416,5 +433,21 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("STORE_HAS_OPERATIONAL_HISTORY"))
                 .andExpect(jsonPath("$.metadata.suggestedAction").value("DEACTIVATE"))
                 .andExpect(jsonPath("$.metadata.currentStatus").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("Persistencia: Exclusion 23P01 de franja retorna HTTP 409 CAPACITY_SLOT_OVERLAP")
+    void shouldReturn409OnCapacitySlotExclusionViolation() throws Exception {
+        mockMvc.perform(get("/test/handler/data-integrity-exclusion-slot"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(CapacityErrorCodes.CAPACITY_SLOT_OVERLAP));
+    }
+
+    @Test
+    @DisplayName("Persistencia: Exclusion 23P01 de excepción retorna HTTP 409 CAPACITY_EXCEPTION_OVERLAP")
+    void shouldReturn409OnCapacityExceptionExclusionViolation() throws Exception {
+        mockMvc.perform(get("/test/handler/data-integrity-exclusion-exception"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(CapacityErrorCodes.CAPACITY_EXCEPTION_OVERLAP));
     }
 }

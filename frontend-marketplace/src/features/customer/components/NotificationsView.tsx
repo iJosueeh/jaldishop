@@ -108,14 +108,22 @@ export function NotificationsView() {
 
   if (isLoading && notifications.length === 0) {
     return (
-      <div className="space-y-4 w-full" role="status" aria-busy="true" aria-label="Cargando notificaciones">
-        <div className="pb-5 border-b border-[#e7e0d6] space-y-2">
-          <Skeleton className="h-7 w-48 bg-[#f0eae0] rounded-lg" />
-          <Skeleton className="h-4 w-72 bg-[#f0eae0] rounded-md" />
+      <div className="skeleton-container space-y-4 w-full max-w-5xl" role="status" aria-busy="true" aria-label="Cargando notificaciones">
+        <div className="pb-5 border-b border-retail-border space-y-2">
+          <Skeleton tone="warm" className="h-7 w-48 rounded-lg" />
+          <Skeleton tone="warm" className="h-4 w-72 rounded-md" />
         </div>
-        {Array.from({ length: 4 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-24 w-full bg-[#f0eae0] rounded-xl" />
-        ))}
+        <div className="rounded-xl border border-retail-border bg-retail-card divide-y divide-retail-border/70">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div className="space-y-2 flex-1">
+                <Skeleton tone="warm" className="h-4 w-48" />
+                <Skeleton tone="warm" className="h-3.5 w-3/4" />
+              </div>
+              <Skeleton tone="warm" className="h-8 w-24 rounded-lg" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -199,7 +207,7 @@ export function NotificationsView() {
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Buscar notificaciones"
               placeholder="Buscar avisos en esta página..."
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2]/50 focus:bg-white text-sm text-[#1c1917] placeholder-[#78716c] focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-retail-border bg-retail-surface/50 focus:bg-white text-base sm:text-sm text-retail-ink placeholder-retail-ink-subtle focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 
@@ -264,7 +272,7 @@ export function NotificationsView() {
       ) : (
         <ul
           role="list"
-          className="rounded-xl border border-[#e7e0d6] bg-white divide-y divide-[#e7e0d6]/70 overflow-hidden"
+          className="max-w-5xl rounded-xl border border-retail-border bg-white divide-y divide-retail-border/70 overflow-hidden"
         >
           {visibleNotifications.map((item) => {
             const Icon = getNotificationIcon(item.type);

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Package, Store, Clock, ChevronRight, RefreshCw, AlertCircle, MapPin, Search } from 'lucide-react';
 import { Button } from '@/shared/components/ui/Button';
 import { Badge } from '@/shared/components/ui/Badge';
+import { Skeleton } from '@/shared/components/ui/Skeleton';
 import { useCustomerOrdersPaged } from '@/features/customer/hooks/useCustomerOrdersPaged';
 import { useDebouncedValue } from '@/features/customer/hooks/useDebouncedValue';
 import { OrderStatusBadge } from '@/features/customer/components/OrderStatusBadge';
@@ -136,7 +137,7 @@ export function OrdersView() {
               }}
               aria-label="Buscar pedidos"
               placeholder="Buscar por comercio o # de pedido..."
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[#e7e0d6] bg-[#faf7f2]/50 focus:bg-white text-sm text-[#1c1917] placeholder-[#78716c] focus:outline-none focus:border-[#005141] focus:ring-1 focus:ring-[#005141]"
+              className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-retail-border bg-retail-surface/50 focus:bg-white text-base sm:text-sm text-retail-ink placeholder-retail-ink-subtle focus:outline-none focus:border-retail-primary focus:ring-1 focus:ring-retail-primary"
             />
           </div>
 
@@ -178,9 +179,25 @@ export function OrdersView() {
 
       {/* Loading Skeleton */}
       {isLoading && (
-        <div className="space-y-3 animate-pulse" role="status" aria-busy="true" aria-label="Cargando pedidos">
-          <div className="h-24 bg-white rounded-xl border border-[#e7e0d6]" />
-          <div className="h-24 bg-white rounded-xl border border-[#e7e0d6]" />
+        <div
+          className="skeleton-container grid grid-cols-1 xl:grid-cols-2 gap-4"
+          role="status"
+          aria-busy="true"
+          aria-label="Cargando pedidos"
+        >
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="rounded-xl bg-retail-card border border-retail-border p-5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <Skeleton tone="warm" className="h-5 w-40" />
+                <Skeleton tone="warm" className="h-6 w-24 rounded-full" />
+              </div>
+              <Skeleton tone="warm" className="h-4 w-64" />
+              <div className="pt-3 border-t border-retail-border/70 flex items-center justify-between">
+                <Skeleton tone="warm" className="h-6 w-20" />
+                <Skeleton tone="warm" className="h-9 w-28 rounded-lg" />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

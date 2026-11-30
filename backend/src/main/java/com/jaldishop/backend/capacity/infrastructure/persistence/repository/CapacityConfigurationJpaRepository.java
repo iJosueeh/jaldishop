@@ -23,15 +23,42 @@ public interface CapacityConfigurationJpaRepository extends JpaRepository<Capaci
     @Query("SELECT c FROM CapacityConfigurationEntity c WHERE c.id = :id")
     Optional<CapacityConfigurationEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(:storeKey), hashtext(:scopeKey))) AS lock_acquired", nativeQuery = true)
+    Integer acquireAdvisoryLock(@Param("storeKey") String storeKey, @Param("scopeKey") String scopeKey);
+
+    @Query("""
+            SELECT c
+            FROM CapacityConfigurationEntity c
+            WHERE c.storeId = :storeId
+              AND c.dayOfWeek = :dayOfWeek
+              AND c.status = com.jaldishop.backend.capacity.domain.enums.CapacityConfigurationStatus.ACTIVE
+              AND (:excludeId IS NULL OR c.id <> :excludeId)
+              AND (
+                  :startTime IS NULL OR :endTime IS NULL
+                  OR c.startTime IS NULL OR c.endTime IS NULL
+                  OR (c.startTime < :endTime AND c.endTime > :startTime)
+              )
+            ORDER BY c.startTime ASC NULLS FIRST
+            """)
+    List<CapacityConfigurationEntity> findOverlappingActive(
+            @Param("storeId") UUID storeId,
+            @Param("dayOfWeek") int dayOfWeek,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeId") UUID excludeId);
+
     @Query("""
             SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END
             FROM CapacityConfigurationEntity c
             WHERE c.storeId = :storeId
               AND c.dayOfWeek = :dayOfWeek
-              AND c.startTime IS NOT NULL
-              AND c.endTime IS NOT NULL
+              AND c.status = com.jaldishop.backend.capacity.domain.enums.CapacityConfigurationStatus.ACTIVE
               AND (:excludeId IS NULL OR c.id <> :excludeId)
-              AND (c.startTime < :endTime AND c.endTime > :startTime)
+              AND (
+                  :startTime IS NULL OR :endTime IS NULL
+                  OR c.startTime IS NULL OR c.endTime IS NULL
+                  OR (c.startTime < :endTime AND c.endTime > :startTime)
+              )
             """)
     boolean existsOverlappingByStoreIdAndDayOfWeek(
             @Param("storeId") UUID storeId,

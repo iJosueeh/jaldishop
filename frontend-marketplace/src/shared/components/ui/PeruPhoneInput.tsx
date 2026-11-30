@@ -91,7 +91,7 @@ export function PeruPhoneInput({
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           className={cn(
-            'min-h-[44px] w-full bg-transparent px-3.5 py-2 text-sm text-[#1c1917] placeholder-[#78716c] tabular-nums focus:outline-none disabled:cursor-not-allowed',
+            'min-h-[44px] w-full bg-transparent px-3.5 py-2 text-base sm:text-sm text-[#1c1917] placeholder-[#78716c] tabular-nums focus:outline-none disabled:cursor-not-allowed',
             inputClassName
           )}
         />

@@ -15,13 +15,14 @@ export interface CustomerOrderPageParams {
 }
 
 export const customerOrderService = {
-  async getOrders(): Promise<CustomerOrderSummary[]> {
+  async getOrders(signal?: AbortSignal): Promise<CustomerOrderSummary[]> {
     const res = await fetch('/api/customer/orders', {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
+      ...(signal ? { signal } : {}),
     });
 
     if (!res.ok) {
@@ -32,7 +33,8 @@ export const customerOrderService = {
   },
 
   async getOrdersPaged(
-    params: CustomerOrderPageParams = {}
+    params: CustomerOrderPageParams = {},
+    signal?: AbortSignal
   ): Promise<CustomerPageResponse<CustomerOrderSummary>> {
     const sp = new URLSearchParams();
     if (typeof params.page === 'number') sp.set('page', String(params.page));
@@ -49,6 +51,7 @@ export const customerOrderService = {
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
+      ...(signal ? { signal } : {}),
     });
 
     if (!res.ok) {

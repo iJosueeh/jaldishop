@@ -102,4 +102,36 @@ describe('CapacityExceptionModal', () => {
     component.onSubmit();
     expect(component.errorMessage()).toBe('La hora de inicio debe ser menor que la hora de fin.');
   });
+
+  it('debe detectar cruce con cierre de día completo y permitir fecha distinta', () => {
+    const existing: any[] = [
+      {
+        id: 'exc-1',
+        serviceDate: '2026-12-25',
+        startTime: null,
+        endTime: null,
+        exceptionCapacity: 0,
+        status: 'ACTIVE',
+      },
+    ];
+
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('existingExceptions', existing);
+    fixture.detectChanges();
+
+    component.form.patchValue({
+      serviceDate: '2026-12-25',
+      isAllDay: false,
+      startTime: '10:00',
+      endTime: '12:00',
+      exceptionCapacity: 5,
+    });
+    fixture.detectChanges();
+
+    expect(component.overlapError()).toContain('cierre de día completo');
+
+    component.form.patchValue({ serviceDate: '2026-12-26' });
+    fixture.detectChanges();
+    expect(component.overlapError()).toBeNull();
+  });
 });

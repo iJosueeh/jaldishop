@@ -9,7 +9,7 @@ import {
 export function useCustomerPaymentsPaged(params: CustomerPaymentPageParams) {
   const query = useQuery({
     queryKey: ['customer', 'payments', 'paged', params],
-    queryFn: () => getCustomerPaymentHistoryPaged(params),
+    queryFn: ({ signal }) => getCustomerPaymentHistoryPaged(params, signal),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     retry: 1,

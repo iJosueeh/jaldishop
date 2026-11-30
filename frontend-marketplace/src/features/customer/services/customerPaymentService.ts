@@ -17,7 +17,8 @@ export async function getCustomerPaymentHistory(): Promise<CustomerPaymentHistor
 }
 
 export async function getCustomerPaymentHistoryPaged(
-  params: CustomerPaymentPageParams = {}
+  params: CustomerPaymentPageParams = {},
+  signal?: AbortSignal
 ): Promise<CustomerPageResponse<CustomerPaymentHistory>> {
   const sp = new URLSearchParams();
   if (typeof params.page === 'number') sp.set('page', String(params.page));
@@ -27,7 +28,10 @@ export async function getCustomerPaymentHistoryPaged(
 
   const qs = sp.toString();
   const url = qs ? `/api/customer/payments/paged?${qs}` : '/api/customer/payments/paged';
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, {
+    cache: 'no-store',
+    ...(signal ? { signal } : {}),
+  });
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));

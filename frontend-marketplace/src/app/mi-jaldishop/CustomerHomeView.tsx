@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useCustomerProfile } from '@/features/customer/hooks/useCustomerProfile';
-import { useCustomerOrders } from '@/features/customer/hooks/useCustomerOrders';
+import { useCustomerOrdersPaged } from '@/features/customer/hooks/useCustomerOrdersPaged';
 import { useCustomerAnalytics } from '@/features/customer/hooks/useCustomerAnalytics';
 import { ActiveOrderCard } from '@/features/customer/components/ActiveOrderCard';
 import { AccountPageHeader } from '@/features/customer/components/AccountPageHeader';
@@ -26,53 +26,43 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 
+const ACTIVE_ORDERS_PARAMS = { page: 0, size: 1, tab: 'ACTIVE' } as const;
+const HISTORY_ORDERS_PARAMS = { page: 0, size: 1, tab: 'HISTORY' } as const;
+
 export function CustomerHomeView() {
   const { data: profile, isLoading: isProfileLoading } = useCustomerProfile();
   const {
-    activeOrders,
-    pastOrders,
-    isLoading: isOrdersLoading,
-  } = useCustomerOrders();
+    items: activeOrders,
+    totalElements: activeOrdersCount,
+    isLoading: isActiveOrdersLoading,
+  } = useCustomerOrdersPaged(ACTIVE_ORDERS_PARAMS);
+  const {
+    totalElements: pastOrdersCount,
+    isLoading: isPastOrdersLoading,
+  } = useCustomerOrdersPaged(HISTORY_ORDERS_PARAMS);
   const { summary: analyticsSummary, isLoading: isAnalyticsLoading } = useCustomerAnalytics();
 
-  const isInitialLoading = isProfileLoading && !profile;
-
-  if (isInitialLoading) {
-    return (
-      <div className="space-y-6 w-full" role="status" aria-busy="true" aria-label="Cargando resumen de cuenta">
-        <div className="space-y-2 pb-5 border-b border-[#e7e0d6]">
-          <Skeleton className="h-8 w-56 bg-[#f0eae0] rounded-lg" />
-          <Skeleton className="h-4 w-80 bg-[#f0eae0] rounded-md" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Skeleton className="h-24 bg-[#f0eae0] rounded-xl" />
-          <Skeleton className="h-24 bg-[#f0eae0] rounded-xl" />
-          <Skeleton className="h-24 bg-[#f0eae0] rounded-xl" />
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
-          <Skeleton className="h-64 bg-[#f0eae0] rounded-xl" />
-          <Skeleton className="h-64 bg-[#f0eae0] rounded-xl" />
-        </div>
-      </div>
-    );
-  }
-
+  const isOrdersLoading = isActiveOrdersLoading || isPastOrdersLoading;
   const hasPhone = Boolean(profile?.phone && profile.phone.trim().length > 0);
-  const hasActiveOrders = activeOrders.length > 0;
+  const hasActiveOrders = activeOrdersCount > 0;
 
   return (
-    <div className="space-y-6 w-full">
-      {/* 1. Saludo Personalizado (único h1) */}
+    <div className="space-y-6 w-full min-w-0">
+      {/* 1. Saludo Personalizado (único h1 — render inmediato sin bloquear por perfil) */}
       <AccountPageHeader
-        title={`¡Hola, ${profile?.firstName || 'Comprador'}!`}
+        title={
+          isProfileLoading && !profile
+            ? '¡Hola!'
+            : `¡Hola, ${profile?.firstName || 'Comprador'}!`
+        }
         description="Bienvenido a tu panel personal de compras locales y pedidos programados."
         actions={
           <Link href="/mi-jaldishop/perfil">
             <Button
               variant="outline"
               size="md"
-              className="min-h-[44px] rounded-full border-[#e7e0d6] text-[#1c1917] hover:bg-[#f7f3ec] font-semibold"
-              leftIcon={<UserCheck className="w-4 h-4 text-[#005141]" />}
+              className="min-h-[44px] rounded-full border-retail-border text-retail-ink hover:bg-retail-muted font-semibold"
+              leftIcon={<UserCheck className="w-4 h-4 text-retail-primary" />}
             >
               Editar mis datos
             </Button>
@@ -83,14 +73,14 @@ export function CustomerHomeView() {
       {/* 2. Franja de Métricas Clave */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <AccountMetricTile
-          label={activeOrders.length === 1 ? 'Pedido activo' : 'Pedidos activos'}
-          value={isOrdersLoading && !activeOrders.length ? '—' : activeOrders.length}
-          icon={<Package className="w-4 h-4 text-[#005141]" />}
+          label={activeOrdersCount === 1 ? 'Pedido activo' : 'Pedidos activos'}
+          value={isActiveOrdersLoading ? '—' : activeOrdersCount}
+          icon={<Package className="w-4 h-4 text-retail-primary" />}
         />
         <AccountMetricTile
-          label={pastOrders.length === 1 ? 'Pedido anterior' : 'Pedidos anteriores'}
-          value={isOrdersLoading && !pastOrders.length ? '—' : pastOrders.length}
-          icon={<Clock className="w-4 h-4 text-[#57534e]" />}
+          label={pastOrdersCount === 1 ? 'Pedido anterior' : 'Pedidos anteriores'}
+          value={isPastOrdersLoading ? '—' : pastOrdersCount}
+          icon={<Clock className="w-4 h-4 text-retail-ink-muted" />}
         />
         <AccountMetricTile
           label="Gasto (últimos 30 días)"
@@ -99,36 +89,36 @@ export function CustomerHomeView() {
               ? '—'
               : formatCurrency(Number(analyticsSummary?.spending?.totalSpentAmount ?? 0), 'PEN')
           }
-          valueClassName="text-[#005141]"
-          icon={<ShoppingBag className="w-4 h-4 text-[#005141]" />}
+          valueClassName="text-retail-primary"
+          icon={<ShoppingBag className="w-4 h-4 text-retail-primary" />}
         />
       </div>
 
       {/* 3. Workspace Principal: Actividad (izq) + Rail de Cuenta (der) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         {/* Columna Principal */}
         <div className="space-y-5 min-w-0">
-          {isOrdersLoading && !activeOrders.length && !pastOrders.length ? (
-            <div className="p-6 rounded-xl bg-white border border-[#e7e0d6] space-y-4 animate-pulse">
-              <div className="h-6 w-48 bg-[#f0eae0] rounded-lg" />
-              <div className="h-4 w-full bg-[#f7f3ec] rounded-md" />
-              <div className="h-24 bg-[#f7f3ec] rounded-xl" />
+          {isOrdersLoading && !activeOrders.length ? (
+            <div className="skeleton-container p-6 rounded-xl bg-retail-card border border-retail-border space-y-4" role="status" aria-busy="true" aria-label="Cargando actividad de pedidos">
+              <Skeleton tone="warm" className="h-6 w-48" />
+              <Skeleton tone="warm" className="h-4 w-full" />
+              <Skeleton tone="warm" className="h-24 w-full" />
             </div>
-          ) : hasActiveOrders ? (
+          ) : hasActiveOrders && activeOrders[0] ? (
             <section aria-labelledby="active-order-heading" className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                   </span>
-                  <h2 id="active-order-heading" className="font-display text-lg font-bold text-[#1c1917] tabular-nums">
-                    Tu pedido en curso ({activeOrders.length})
+                  <h2 id="active-order-heading" className="font-display text-lg font-bold text-retail-ink tabular-nums truncate">
+                    Tu pedido en curso ({activeOrdersCount})
                   </h2>
                 </div>
                 <Link
                   href="/mi-jaldishop/pedidos"
-                  className="text-xs font-semibold text-[#005141] hover:underline underline-offset-4"
+                  className="text-xs font-semibold text-retail-primary hover:underline underline-offset-4 shrink-0"
                 >
                   Ver todos los pedidos
                 </Link>
@@ -136,14 +126,14 @@ export function CustomerHomeView() {
 
               <ActiveOrderCard order={activeOrders[0]} />
 
-              {activeOrders.length > 1 && (
-                <div className="px-4 py-3 rounded-xl bg-white border border-[#e7e0d6] text-xs text-[#57534e] flex items-center justify-between gap-3">
+              {activeOrdersCount > 1 && (
+                <div className="px-4 py-3 rounded-xl bg-retail-card border border-retail-border text-xs text-retail-ink-muted flex items-center justify-between gap-3">
                   <span className="tabular-nums">
-                    Tienes <strong className="text-[#1c1917]">{activeOrders.length - 1}</strong> pedido(s) adicional(es) en preparación.
+                    Tienes <strong className="text-retail-ink">{activeOrdersCount - 1}</strong> pedido(s) adicional(es) en preparación.
                   </span>
                   <Link
                     href="/mi-jaldishop/pedidos"
-                    className="font-bold text-[#005141] hover:underline underline-offset-4 shrink-0"
+                    className="font-bold text-retail-primary hover:underline underline-offset-4 shrink-0"
                   >
                     Ver en Mis Pedidos
                   </Link>

@@ -96,4 +96,40 @@ describe('CapacitySlotModal', () => {
     component.onSubmit();
     expect(component.errorMessage()).toBe('La hora de inicio debe ser menor que la hora de fin.');
   });
+
+  it('debe detectar solapamiento anticipado y permitir franjas contiguas', () => {
+    const existing: any[] = [
+      {
+        id: 'slot-1',
+        dayOfWeek: 1,
+        startTime: '09:00:00',
+        endTime: '12:00:00',
+        maxCapacity: 10,
+        status: 'ACTIVE',
+      },
+    ];
+
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('dayOfWeek', 1);
+    fixture.componentRef.setInput('existingSlots', existing);
+    fixture.detectChanges();
+
+    // Solapamiento 11:00 - 13:00
+    component.form.patchValue({ startTime: '11:00', endTime: '13:00', maxCapacity: 10 });
+    fixture.detectChanges();
+    expect(component.overlapError()).toContain('09:00 - 12:00');
+
+    // Contigua 12:00 - 15:00 permitida
+    component.form.patchValue({ startTime: '12:00', endTime: '15:00', maxCapacity: 10 });
+    fixture.detectChanges();
+    expect(component.overlapError()).toBeNull();
+  });
+
+  it('debe mostrar serverError cuando backend responde 409', () => {
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.componentRef.setInput('serverError', 'Conflicto concurrente 409');
+    fixture.detectChanges();
+
+    expect(component.displayedError()).toBe('Conflicto concurrente 409');
+  });
 });

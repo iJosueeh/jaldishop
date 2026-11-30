@@ -23,7 +23,7 @@ export async function GET() {
       signal: AbortSignal.timeout(10000),
     });
 
-    const data = await upstream.json();
+    const data = await upstream.json().catch(() => ({}));
     const response = NextResponse.json(data, { status: upstream.status });
 
     if (upstream.status === 401) {
@@ -64,7 +64,7 @@ export async function PUT(request: NextRequest) {
       signal: AbortSignal.timeout(10000),
     });
 
-    const data = await upstream.json();
+    const data = await upstream.json().catch(() => ({}));
     const response = NextResponse.json(data, { status: upstream.status });
 
     if (upstream.status === 401) {
