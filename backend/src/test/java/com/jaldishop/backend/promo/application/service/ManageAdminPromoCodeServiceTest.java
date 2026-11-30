@@ -50,6 +50,7 @@ class ManageAdminPromoCodeServiceTest {
                 null,
                 true,
                 true,
+                false,
                 "10% de descuento en tu primer pedido"
         );
 
@@ -68,7 +69,7 @@ class ManageAdminPromoCodeServiceTest {
 
         PromoCodeCommand cmd = new PromoCodeCommand(
                 "jaldi10", DiscountType.FIXED_AMOUNT, new BigDecimal("10.00"),
-                null, null, null, null, null, true, false, null
+                null, null, null, null, null, true, false, false, null
         );
 
         assertThatThrownBy(() -> service.create(cmd))

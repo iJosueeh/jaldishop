@@ -61,6 +61,9 @@ public class PromoCodeEntity {
     @Column(name = "show_in_banner", nullable = false)
     private boolean showInBanner;
 
+    @Column(name = "show_in_storefront", nullable = false)
+    private boolean showInStorefront;
+
     @Column(name = "banner_text", length = 240)
     private String bannerText;
 
@@ -89,6 +92,7 @@ public class PromoCodeEntity {
             Instant endsAt,
             boolean active,
             boolean showInBanner,
+            boolean showInStorefront,
             String bannerText,
             Instant createdAt,
             Instant updatedAt
@@ -108,6 +112,7 @@ public class PromoCodeEntity {
         this.endsAt = endsAt;
         this.active = active;
         this.showInBanner = showInBanner;
+        this.showInStorefront = showInStorefront;
         this.bannerText = bannerText;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -128,6 +133,7 @@ public class PromoCodeEntity {
     public Instant getEndsAt() { return endsAt; }
     public boolean isActive() { return active; }
     public boolean isShowInBanner() { return showInBanner; }
+    public boolean isShowInStorefront() { return showInStorefront; }
     public String getBannerText() { return bannerText; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

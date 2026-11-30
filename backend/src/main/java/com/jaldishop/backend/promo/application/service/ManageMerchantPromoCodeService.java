@@ -59,6 +59,7 @@ public class ManageMerchantPromoCodeService {
                 cmd.endsAt(),
                 cmd.active(),
                 false,
+                cmd.showInStorefront(),
                 null,
                 now,
                 now
@@ -84,6 +85,7 @@ public class ManageMerchantPromoCodeService {
                 cmd.endsAt(),
                 cmd.active(),
                 false,
+                cmd.showInStorefront(),
                 null,
                 clock.instant()
         );

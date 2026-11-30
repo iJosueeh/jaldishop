@@ -39,6 +39,21 @@ public interface SpringDataPromoCodeRepository extends JpaRepository<PromoCodeEn
             """)
     List<PromoCodeEntity> findActiveBannerCandidates(@Param("now") Instant now);
 
+    @Query("""
+            SELECT p FROM PromoCodeEntity p
+            JOIN StoreEntity s ON s.id = p.storeId
+            WHERE LOWER(s.slug) = LOWER(:slug)
+              AND s.status = com.jaldishop.backend.store.domain.enums.StoreStatus.ACTIVE
+              AND p.scope = com.jaldishop.backend.promo.domain.enums.PromoScope.STORE
+              AND p.active = true
+              AND p.showInStorefront = true
+              AND (p.startsAt IS NULL OR p.startsAt <= :now)
+              AND (p.endsAt IS NULL OR p.endsAt >= :now)
+              AND (p.usageLimit IS NULL OR p.usedCount < p.usageLimit)
+            ORDER BY p.updatedAt DESC
+            """)
+    List<PromoCodeEntity> findPublicStorePromosBySlug(@Param("slug") String slug, @Param("now") Instant now);
+
     @Modifying
     @Query("""
             UPDATE PromoCodeEntity p

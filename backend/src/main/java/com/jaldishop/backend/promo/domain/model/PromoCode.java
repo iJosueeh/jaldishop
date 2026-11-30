@@ -30,6 +30,7 @@ public class PromoCode {
     private Instant endsAt;
     private boolean active;
     private boolean showInBanner;
+    private boolean showInStorefront;
     private String bannerText;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -50,6 +51,7 @@ public class PromoCode {
             Instant endsAt,
             boolean active,
             boolean showInBanner,
+            boolean showInStorefront,
             String bannerText,
             Instant createdAt,
             Instant updatedAt
@@ -62,7 +64,7 @@ public class PromoCode {
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.updatedAt = updatedAt != null ? updatedAt : this.createdAt;
         applyDetails(code, discountType, discountValue, minOrderAmount, maxDiscountAmount,
-                usageLimit, startsAt, endsAt, active, showInBanner, bannerText);
+                usageLimit, startsAt, endsAt, active, showInBanner, showInStorefront, bannerText);
         validateScopeInvariants();
     }
 
@@ -91,11 +93,12 @@ public class PromoCode {
             Instant endsAt,
             boolean active,
             boolean showInBanner,
+            boolean showInStorefront,
             String bannerText,
             Instant now
     ) {
         applyDetails(code, discountType, discountValue, minOrderAmount, maxDiscountAmount,
-                usageLimit, startsAt, endsAt, active, showInBanner, bannerText);
+                usageLimit, startsAt, endsAt, active, showInBanner, showInStorefront, bannerText);
         validateScopeInvariants();
         this.updatedAt = now != null ? now : Instant.now();
     }
@@ -104,6 +107,7 @@ public class PromoCode {
         this.active = active;
         if (!active) {
             this.showInBanner = false;
+            this.showInStorefront = false;
         }
         this.updatedAt = now != null ? now : Instant.now();
     }
@@ -124,6 +128,7 @@ public class PromoCode {
             Instant endsAt,
             boolean active,
             boolean showInBanner,
+            boolean showInStorefront,
             String bannerText
     ) {
         this.code = normalizeCode(code);
@@ -178,6 +183,7 @@ public class PromoCode {
         this.endsAt = endsAt;
         this.active = active;
         this.showInBanner = showInBanner;
+        this.showInStorefront = showInStorefront;
         this.bannerText = sanitizedBanner;
     }
 
@@ -191,6 +197,9 @@ public class PromoCode {
             }
             if (fundingSource != PromoFundingSource.PLATFORM) {
                 throw new BusinessRuleException("PROMO_GLOBAL_FUNDING_INVALID", "Un código global debe financiarse por la plataforma.");
+            }
+            if (showInStorefront) {
+                throw new BusinessRuleException("PROMO_GLOBAL_STOREFRONT_FORBIDDEN", "Un código global no puede configurarse como visible en una tienda.");
             }
         } else {
             if (storeId == null) {
@@ -220,6 +229,7 @@ public class PromoCode {
     public Instant getEndsAt() { return endsAt; }
     public boolean isActive() { return active; }
     public boolean isShowInBanner() { return showInBanner; }
+    public boolean isShowInStorefront() { return showInStorefront; }
     public String getBannerText() { return bannerText; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

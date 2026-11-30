@@ -6,6 +6,9 @@ import com.jaldishop.backend.identity.application.service.*;
 
 import com.jaldishop.backend.identity.domain.model.User;
 import com.jaldishop.backend.shared.security.JwtPrincipal;
+import com.jaldishop.backend.shared.security.ratelimit.ClientIpResolver;
+import com.jaldishop.backend.shared.security.ratelimit.RateLimits;
+import com.jaldishop.backend.identity.web.dto.ConfirmEmailChangeRequest;
 import com.jaldishop.backend.identity.web.dto.LoginRequest;
 import com.jaldishop.backend.identity.web.dto.RegisterMerchantRequest;
 import com.jaldishop.backend.identity.web.dto.RegisterRequest;
@@ -36,6 +39,15 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
     private final VerifyEmailService verifyEmailService;
     private final ResendVerificationEmailService resendVerificationEmailService;
+
+    @Autowired(required = false)
+    private ConfirmEmailChangeService confirmEmailChangeService;
+
+    @Autowired(required = false)
+    private RateLimits rateLimits;
+
+    @Autowired(required = false)
+    private ClientIpResolver clientIpResolver;
 
     @Autowired
     public AuthController(
@@ -95,6 +107,19 @@ public class AuthController {
     @PostMapping("/verify-email")
     public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         verifyEmailService.execute(new VerifyEmailCommand(request.token()));
+        return ResponseEntity.noContent().header("Cache-Control", "no-store").build();
+    }
+
+    @PostMapping("/confirm-email-change")
+    public ResponseEntity<Void> confirmEmailChange(
+            @Valid @RequestBody ConfirmEmailChangeRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest
+    ) {
+        if (rateLimits != null && clientIpResolver != null) {
+            String ip = clientIpResolver.resolveOrRemoteAddr(httpRequest);
+            rateLimits.check("email-change-confirm", ip, 10, java.time.Duration.ofMinutes(15));
+        }
+        confirmEmailChangeService.execute(new ConfirmEmailChangeCommand(request.token()));
         return ResponseEntity.noContent().header("Cache-Control", "no-store").build();
     }
 

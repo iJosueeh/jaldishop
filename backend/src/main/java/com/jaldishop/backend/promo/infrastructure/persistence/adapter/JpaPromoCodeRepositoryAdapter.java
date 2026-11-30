@@ -63,6 +63,11 @@ public class JpaPromoCodeRepositoryAdapter implements PromoCodeRepository {
     }
 
     @Override
+    public List<PromoCode> findPublicStorePromosBySlug(String slug, Instant now) {
+        return jpaRepository.findPublicStorePromosBySlug(slug, now).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public void clearAllGlobalBannersExcept(UUID activePromoId, Instant now) {
         jpaRepository.clearAllGlobalBannersExcept(activePromoId, now);
     }
@@ -94,6 +99,7 @@ public class JpaPromoCodeRepositoryAdapter implements PromoCodeRepository {
                 domain.getEndsAt(),
                 domain.isActive(),
                 domain.isShowInBanner(),
+                domain.isShowInStorefront(),
                 domain.getBannerText(),
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()
@@ -117,6 +123,7 @@ public class JpaPromoCodeRepositoryAdapter implements PromoCodeRepository {
                 entity.getEndsAt(),
                 entity.isActive(),
                 entity.isShowInBanner(),
+                entity.isShowInStorefront(),
                 entity.getBannerText(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()

@@ -105,7 +105,7 @@ class PromoDiscountCalculatorTest {
                 new BigDecimal(value),
                 minOrder != null ? new BigDecimal(minOrder) : null,
                 maxDiscount != null ? new BigDecimal(maxDiscount) : null,
-                usageLimit, usedCount, startsAt, endsAt, active, false, null, NOW, NOW
+                usageLimit, usedCount, startsAt, endsAt, active, false, false, null, NOW, NOW
         );
     }
 }
