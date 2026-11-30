@@ -116,29 +116,39 @@ export class PayoutDestinationModal {
     return { name, doc: docText };
   });
 
+  private wasOpen = false;
+
   constructor() {
     effect(() => {
-      if (this.isOpen()) {
-        if (!this.profileService.currentProfile()) {
-          this.profileService.getMyProfile().subscribe({
-            error: () => {},
-          });
-        }
-
-        const dest = this.billingService.payoutDestination();
-        if (dest) {
-          this.channel.set(dest.payoutChannel === 'YAPE_PHONE' ? 'YAPE_PHONE' : 'BANK_TRANSFER_CCI');
-          this.bankName.set(dest.bankName || 'BCP');
-          this.accountNumber.set(dest.accountNumber || '');
-          this.cci.set(dest.accountCci || '');
-          this.phoneNumber.set(dest.phoneNumber || '');
-          this.accountHolderName.set(dest.accountHolderName || '');
-          this.docType.set((dest.accountHolderDocType as 'DNI' | 'RUC' | 'CE') || 'DNI');
-          this.docNumber.set(dest.accountHolderDocNumber || '');
-        }
-        this.generalError.set(null);
-        this.fieldErrors.set({});
+      const open = this.isOpen();
+      if (!open) {
+        this.wasOpen = false;
+        return;
       }
+      if (this.wasOpen) {
+        return;
+      }
+      this.wasOpen = true;
+
+      if (!this.profileService.currentProfile()) {
+        this.profileService.getMyProfile().subscribe({
+          error: () => {},
+        });
+      }
+
+      const dest = this.billingService.payoutDestination();
+      if (dest) {
+        this.channel.set(dest.payoutChannel === 'YAPE_PHONE' ? 'YAPE_PHONE' : 'BANK_TRANSFER_CCI');
+        this.bankName.set(dest.bankName || 'BCP');
+        this.accountNumber.set(dest.accountNumber || '');
+        this.cci.set(dest.accountCci || '');
+        this.phoneNumber.set(dest.phoneNumber || '');
+        this.accountHolderName.set(dest.accountHolderName || '');
+        this.docType.set((dest.accountHolderDocType as 'DNI' | 'RUC' | 'CE') || 'DNI');
+        this.docNumber.set(dest.accountHolderDocNumber || '');
+      }
+      this.generalError.set(null);
+      this.fieldErrors.set({});
     });
   }
 

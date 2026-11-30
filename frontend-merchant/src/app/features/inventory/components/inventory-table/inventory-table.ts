@@ -5,20 +5,19 @@ import {
   matInventory2Outline,
   matErrorOutline,
   matEditOutline,
-  matNotificationsOutline,
 } from '@ng-icons/material-symbols/outline';
 import { InventoryResponse } from '../../../../core/models/inventory.models';
+import { SkeletonTableComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
   selector: 'app-inventory-table',
   standalone: true,
-  imports: [CommonModule, NgIcon],
+  imports: [CommonModule, NgIcon, SkeletonTableComponent],
   providers: [
     provideIcons({
       matInventory2Outline,
       matErrorOutline,
       matEditOutline,
-      matNotificationsOutline,
     }),
   ],
   templateUrl: './inventory-table.html',
@@ -33,7 +32,6 @@ export class InventoryTable {
   readonly updatingVariantId = input<string | null>(null);
 
   readonly editStock = output<InventoryResponse>();
-  readonly editThreshold = output<InventoryResponse>();
   readonly retry = output<void>();
   readonly clearFilters = output<void>();
 

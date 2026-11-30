@@ -36,11 +36,20 @@ export class AdminHeader {
   readonly toggleSidebar = output<void>();
   readonly openCommandPalette = output<void>();
 
-  readonly adminName = computed(
-    () => this.profileService.fullName() || this.authService.currentUser()?.fullName || 'Administrador',
-  );
+  readonly adminName = computed(() => {
+    const hasProfile =
+      this.profileService.currentProfile !== undefined
+        ? !!this.profileService.currentProfile()
+        : !!this.profileService.fullName();
+    return hasProfile
+      ? this.profileService.fullName()
+      : this.authService.currentUser()?.fullName || 'Administrador';
+  });
 
   readonly adminInitials = computed(() => {
+    if (this.profileService.currentProfile?.() && this.profileService.userInitials) {
+      return this.profileService.userInitials();
+    }
     const name = this.adminName();
     const parts = name.trim().split(' ');
     if (parts.length >= 2) {

@@ -1,5 +1,6 @@
 package com.jaldishop.backend.store.infrastructure.persistence.entity;
 
+import com.jaldishop.backend.shared.domain.LocationSource;
 import com.jaldishop.backend.store.domain.enums.StoreStatus;
 import jakarta.persistence.*;
 
@@ -42,6 +43,13 @@ public class StoreEntity {
 
     @Column(name = "longitude", precision = 9, scale = 6)
     private BigDecimal longitude;
+
+    @Column(name = "location_accuracy_meters")
+    private Integer locationAccuracyMeters;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "location_source", length = 30)
+    private LocationSource locationSource;
 
     @Column(name = "pickup_enabled", nullable = false)
     private boolean pickupEnabled;
@@ -184,6 +192,22 @@ public class StoreEntity {
 
     public BigDecimal getLongitude() {
         return longitude;
+    }
+
+    public Integer getLocationAccuracyMeters() {
+        return locationAccuracyMeters;
+    }
+
+    public void setLocationAccuracyMeters(Integer locationAccuracyMeters) {
+        this.locationAccuracyMeters = locationAccuracyMeters;
+    }
+
+    public LocationSource getLocationSource() {
+        return locationSource;
+    }
+
+    public void setLocationSource(LocationSource locationSource) {
+        this.locationSource = locationSource;
     }
 
     public boolean isPickupEnabled() {

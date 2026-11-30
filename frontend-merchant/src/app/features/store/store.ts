@@ -1,4 +1,5 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StoreIdentityCard } from './components/store-identity-card/store-identity-card';
 import { StoreDeliveryCard } from './components/store-delivery-card/store-delivery-card';
 import { StoreLocationCard } from './components/store-location-card/store-location-card';
@@ -6,6 +7,7 @@ import { StorePreviewCard } from './components/store-preview-card/store-preview-
 import { StoreDangerZoneCard } from './components/store-danger-zone-card/store-danger-zone-card';
 import { StoreTaxCard } from './components/store-tax-card/store-tax-card';
 import { DestructiveActionModal } from '../../shared/components/destructive-action-modal/destructive-action-modal';
+import { SkeletonBlockComponent } from '../../shared/components/skeleton-loader';
 import { ErrorHandlerService } from '../../core/services/error-handler.service';
 import { ApiErrorMetadata } from '../../core/models/api-error.models';
 import { NonNullableFormBuilder, Validators } from '@angular/forms';
@@ -33,6 +35,7 @@ import {
     StoreDangerZoneCard,
     DestructiveActionModal,
     NgIcon,
+    SkeletonBlockComponent,
   ],
   providers: [
     provideIcons({
@@ -53,6 +56,7 @@ export class Store {
   private readonly toastService = inject(ToastService);
   private readonly authService = inject(AuthService);
   readonly storeService = inject(StoreService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly saveSuccess = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -60,7 +64,10 @@ export class Store {
   readonly isClosingStore = signal<boolean>(false);
 
   constructor() {
-    this.storeService.getStoreCategories().subscribe();
+    this.storeService
+      .getStoreCategories()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ error: () => {} });
   }
 
   openPublicCatalog(): void {
@@ -113,13 +120,13 @@ export class Store {
 
   private readonly _syncStoreFormEffect = effect(() => {
     const store = this.storeService.currentStore();
-    if (store) {
+    if (store && !this.storeForm.dirty) {
       this.populateForm(store);
     }
   });
 
   onSave(): void {
-    if (this.storeForm.invalid) {
+    if (this.storeForm.invalid || (this.storeService.isSaving?.() ?? false)) {
       this.storeForm.markAllAsTouched();
       return;
     }
@@ -127,10 +134,17 @@ export class Store {
     this.resetFeedbackState();
     const request = this.buildUpdateRequest();
 
-    this.storeService.updateStore(request).subscribe({
-      next: () => this.handleSaveSuccess(),
-      error: (err) => this.handleSaveError(err),
-    });
+    this.storeService
+      .updateStore(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.populateForm(updated);
+          this.storeForm.markAsPristine();
+          this.handleSaveSuccess();
+        },
+        error: (err) => this.handleSaveError(err),
+      });
   }
 
   private populateForm(store: StoreResponse): void {

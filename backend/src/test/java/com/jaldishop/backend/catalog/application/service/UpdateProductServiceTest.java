@@ -82,4 +82,47 @@ class UpdateProductServiceTest {
 
         assertThrows(ResourceNotFoundException.class, () -> updateProductService.execute(command));
     }
+
+    @Test
+    @DisplayName("Should replace product_images and reject non-http URLs")
+    void shouldReplaceProductImagesAndRejectBlobUrls() {
+        var existing = Product.create(storeId, categoryId, "Torta", "torta", "Desc", "https://cdn.example.com/1.jpg");
+        when(productRepository.findByIdAndStoreId(productId, storeId)).thenReturn(Optional.of(existing));
+        when(categoryRepository.findByIdAndStoreId(categoryId, storeId))
+                .thenReturn(Optional.of(Category.create(storeId, "Tortas", "Desc")));
+        when(productRepository.existsByStoreIdAndSlugAndIdNot(storeId, "torta", productId)).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var command = new UpdateProductCommand(
+                productId,
+                storeId,
+                categoryId,
+                "Torta",
+                "torta",
+                "Desc",
+                null,
+                "ACTIVE",
+                java.util.List.of("https://cdn.example.com/1.jpg", "https://cdn.example.com/2.jpg")
+        );
+
+        Product result = updateProductService.execute(command);
+        assertEquals("https://cdn.example.com/1.jpg", result.getImageUrl());
+        verify(productRepository).replaceProductImages(
+                existing.getId(),
+                java.util.List.of("https://cdn.example.com/1.jpg", "https://cdn.example.com/2.jpg")
+        );
+
+        var invalidCommand = new UpdateProductCommand(
+                productId,
+                storeId,
+                categoryId,
+                "Torta",
+                "torta",
+                "Desc",
+                null,
+                "ACTIVE",
+                java.util.List.of("blob:http://localhost:4200/12345")
+        );
+        assertThrows(IllegalArgumentException.class, () -> updateProductService.execute(invalidCommand));
+    }
 }

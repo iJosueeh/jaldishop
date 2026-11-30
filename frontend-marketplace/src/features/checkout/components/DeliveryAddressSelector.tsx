@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { CustomerAddress } from '@/features/customer/types/customer.types';
+import { CustomerAddress, LocationSource } from '@/features/customer/types/customer.types';
 import { useCustomerAddresses } from '@/features/customer/hooks/useCustomerAddresses';
 import { PublicStore } from '@/features/storefront/types/storefront.types';
 import { DeliveryFormData } from '../types/checkout.types';
@@ -11,6 +11,8 @@ import {
   getDistricts,
   formatUbigeoLocation,
 } from '@/shared/utils/ubigeo';
+import { matchUbigeoFromGeocoding } from '@/shared/utils/ubigeoMatch';
+import { AddressMapPicker, SelectedMapLocation } from '@/shared/components/map/AddressMapPicker';
 import { formatCurrency } from '@/shared/utils/formatters';
 import {
   MapPin,
@@ -79,6 +81,10 @@ export function DeliveryAddressSelector({
   const [ubigeoCode, setUbigeoCode] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [reference, setReference] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [locationAccuracyMeters, setLocationAccuracyMeters] = useState<number | null>(null);
+  const [locationSource, setLocationSource] = useState<LocationSource | null>(null);
   const [saveToAddresses, setSaveToAddresses] = useState(false);
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveSuccess, setInlineSaveSuccess] = useState<string | null>(null);
@@ -185,8 +191,10 @@ export function DeliveryAddressSelector({
         ubigeoCode,
         addressLine: addressLine.trim(),
         reference: reference.trim() || null,
-        latitude: null,
-        longitude: null,
+        latitude,
+        longitude,
+        locationAccuracyMeters,
+        locationSource,
         saveToAddresses: canAddAddress && saveToAddresses,
       };
 
@@ -205,6 +213,10 @@ export function DeliveryAddressSelector({
     ubigeoCode,
     addressLine,
     reference,
+    latitude,
+    longitude,
+    locationAccuracyMeters,
+    locationSource,
     saveToAddresses,
     alias,
     canAddAddress,
@@ -254,8 +266,10 @@ export function DeliveryAddressSelector({
         streetAddress: addressLine.trim(),
         addressLine: addressLine.trim(),
         reference: reference.trim() || null,
-        latitude: null,
-        longitude: null,
+        latitude,
+        longitude,
+        locationAccuracyMeters,
+        locationSource,
         isDefault: addresses.length === 0,
       });
       setSelectedAddressId(created.id);
@@ -524,6 +538,40 @@ export function DeliveryAddressSelector({
                     required
                   />
                 </div>
+              </div>
+
+              {/* Mapa interactivo compacto */}
+              <div className="p-3.5 rounded-[10px] bg-stone-50/80 border border-[#e7e0d6]">
+                <AddressMapPicker
+                  compact
+                  latitude={latitude}
+                  longitude={longitude}
+                  accuracyMeters={locationAccuracyMeters}
+                  initialSearchHint={[addressLine.trim(), district, province, department].filter(Boolean).join(', ')}
+                  onLocationChange={(loc: SelectedMapLocation) => {
+                    setLatitude(loc.latitude);
+                    setLongitude(loc.longitude);
+                    setLocationAccuracyMeters(loc.accuracyMeters);
+                    setLocationSource(loc.source);
+                    const geo = loc.geocodingResult;
+                    if (!geo) return;
+                    const street = geo.road
+                      ? `${geo.road}${geo.houseNumber ? ` ${geo.houseNumber}` : ''}`.trim()
+                      : geo.displayName.split(',')[0]?.trim();
+                    if (street && !addressLine.trim()) {
+                      setAddressLine(street);
+                    }
+                    if (!ubigeoCode) {
+                      const match = matchUbigeoFromGeocoding(geo);
+                      if (match) {
+                        setDepartment(match.department);
+                        setProvince(match.province);
+                        setDistrict(match.district);
+                        setUbigeoCode(match.ubigeoCode);
+                      }
+                    }
+                  }}
+                />
               </div>
 
               {/* Cascada UBIGEO Oficial */}

@@ -1,29 +1,10 @@
 @if (isLoading()) {
-  <!-- Skeleton Loading Grid -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-6 w-full">
-    @for (i of [1, 2, 3, 4, 5, 6]; track i) {
-      <div
-        class="flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant/30 overflow-hidden animate-pulse"
-      >
-        <div class="w-full h-48 sm:h-52 bg-surface-container-high"></div>
-        <div class="p-4 flex flex-col gap-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="h-5 bg-surface-container-high rounded w-2/3"></div>
-            <div class="h-5 bg-surface-container-high rounded w-16"></div>
-          </div>
-          <div class="h-3.5 bg-surface-container-high rounded w-full"></div>
-          <div class="h-8 bg-surface-container-high rounded-lg w-full"></div>
-          <div class="flex items-center justify-between pt-2 border-t border-outline-variant/15">
-            <div class="h-4 bg-surface-container-high rounded w-24"></div>
-            <div class="flex gap-1">
-              <div class="w-7 h-7 bg-surface-container-high rounded-lg"></div>
-              <div class="w-7 h-7 bg-surface-container-high rounded-lg"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    }
-  </div>
+  <app-skeleton-card-grid
+    variant="product"
+    [count]="6"
+    gridClass="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-6 w-full"
+    label="Cargando productos..."
+  />
 } @else if (isEmptyCatalog()) {
   <!-- Empty State: Catálogo sin productos -->
   <div
@@ -73,8 +54,10 @@
 } @else {
   <!-- Grid de Productos -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-6 w-full">
-    @for (prod of products(); track prod.id) {
+    @for (prod of products(); track prod.id; let i = $index) {
       <app-product-card
+        class="block data-enter data-stagger-item cv-auto-card"
+        [style.--stagger-index]="i"
         [product]="prod"
         (editProduct)="editProduct.emit($event)"
         (adjustQuota)="adjustQuota.emit($event)"

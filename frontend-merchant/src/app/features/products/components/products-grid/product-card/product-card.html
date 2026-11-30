@@ -101,6 +101,22 @@
           Reponer
         </button>
       </div>
+    } @else if (info.isLowStock) {
+      <div
+        class="flex items-center justify-between py-2 px-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs"
+      >
+        <div class="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-semibold">
+          <ng-icon name="matWarningOutline" class="text-sm"></ng-icon>
+          <span>{{ info.label }}</span>
+        </div>
+        <button
+          type="button"
+          (click)="onEdit($event)"
+          class="text-[10px] font-bold text-amber-800 dark:text-amber-300 underline uppercase cursor-pointer"
+        >
+          Reponer
+        </button>
+      </div>
     } @else {
       <div
         class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-low text-xs border border-outline-variant/15"

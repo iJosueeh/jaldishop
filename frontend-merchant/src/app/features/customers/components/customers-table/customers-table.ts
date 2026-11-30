@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { StoreCustomer } from '../../../../core/models/customer.models';
+import { SkeletonTableComponent } from '../../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matPersonOutline,
@@ -16,7 +17,7 @@ import {
 
 @Component({
   selector: 'app-customers-table',
-  imports: [CommonModule, NgIcon, CurrencyPipe, DatePipe],
+  imports: [CommonModule, NgIcon, CurrencyPipe, DatePipe, SkeletonTableComponent],
   providers: [
     provideIcons({
       matPersonOutline,

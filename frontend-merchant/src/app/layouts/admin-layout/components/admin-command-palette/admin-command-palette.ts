@@ -13,6 +13,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin, Observable } from 'rxjs';
 import { AdminService } from '../../../../core/services/admin.service';
 import { AuthService } from '../../../../core/services/auth-service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -190,12 +192,26 @@ export class AdminCommandPalette {
           category: 'ACTION',
           icon: 'matRefreshOutline',
           action: () => {
-            this.adminService.loadUsers(true).subscribe();
-            this.adminService.loadStores(true).subscribe();
-            this.toastService.success(
-              'Datos de plataforma sincronizados correctamente.',
-              'Actualizado',
-            );
+            const syncCalls: Observable<unknown>[] = [
+              this.adminService.loadUsers(true),
+              this.adminService.loadStores(true),
+            ];
+            if (typeof this.adminService.loadAnalyticsSummary === 'function') {
+              syncCalls.push(this.adminService.loadAnalyticsSummary());
+            }
+            forkJoin(syncCalls)
+              .pipe(takeUntilDestroyed(this.destroyRef))
+              .subscribe({
+                next: () => {
+                  this.toastService.success(
+                    'Datos de plataforma sincronizados correctamente.',
+                    'Actualizado',
+                  );
+                },
+                error: () => {
+                  this.toastService.error('No se pudieron sincronizar todos los datos.');
+                },
+              });
             this.dismiss();
           },
         },

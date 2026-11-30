@@ -1,38 +1,38 @@
-import { Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  matInventory2Outline,
-  matTrendingUpOutline,
-  matStarOutline,
-} from '@ng-icons/material-symbols/outline';
+import { matInventory2Outline, matStarOutline } from '@ng-icons/material-symbols/outline';
 import { AnalyticsService } from '../../../../core/services/analytics.service';
 import { ProductSalesRank } from '../../../../core/models/analytics.models';
+import {
+  BarCategoryItem,
+  HorizontalBarChartComponent,
+} from '../../../../shared/components/charts/horizontal-bar-chart/horizontal-bar-chart';
 
 @Component({
   selector: 'app-top-products-card',
   standalone: true,
-  imports: [CommonModule, NgIcon],
+  imports: [CommonModule, NgIcon, HorizontalBarChartComponent],
   providers: [
     provideIcons({
       matInventory2Outline,
-      matTrendingUpOutline,
       matStarOutline,
     }),
   ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="p-5 rounded-2xl bg-card border border-border shadow-xs flex flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+    <div class="p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-2xs flex flex-col gap-4">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <ng-icon name="matStarOutline" class="text-lg" />
           </div>
           <div>
-            <h3 class="text-base font-bold text-foreground">Productos Más Vendidos</h3>
-            <p class="text-xs text-muted-foreground">Ranking por volumen de ingresos en el período</p>
+            <h3 class="text-base font-bold text-foreground">Top Productos por Ingresos</h3>
+            <p class="text-xs text-muted-foreground">Ranking por volumen de ingresos y unidades en el período seleccionado</p>
           </div>
         </div>
-        <span class="text-xs font-medium text-muted-foreground">
+        <span class="text-xs font-mono tabular-nums font-medium text-muted-foreground">
           {{ topProducts().length }} {{ topProducts().length === 1 ? 'producto' : 'productos' }}
         </span>
       </div>
@@ -44,64 +44,15 @@ import { ProductSalesRank } from '../../../../core/models/analytics.models';
           </div>
           <p class="text-sm font-semibold text-foreground">Sin ventas registradas en este período</p>
           <p class="text-xs text-muted-foreground max-w-xs mt-0.5">
-            Las ventas confirmadas y entregadas aparecerán clasificadas aquí de forma automática.
+            Las ventas confirmadas aparecerán clasificadas aquí automáticamente.
           </p>
         </div>
       } @else {
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="text-xs uppercase text-muted-foreground border-b border-border/60">
-              <tr>
-                <th scope="col" class="py-2.5 px-3 font-semibold">#</th>
-                <th scope="col" class="py-2.5 px-3 font-semibold">Producto / Presentación</th>
-                <th scope="col" class="py-2.5 px-3 font-semibold text-right">Unidades</th>
-                <th scope="col" class="py-2.5 px-3 font-semibold text-right">Ingresos</th>
-                <th scope="col" class="py-2.5 px-3 font-semibold w-1/4">Distribución</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border/40">
-              @for (item of topProducts(); track item.variantId; let idx = $index) {
-                <tr class="hover:bg-muted/30 transition-colors">
-                  <td class="py-3 px-3 font-bold text-xs">
-                    <span
-                      class="inline-flex items-center justify-center w-5 h-5 rounded-md text-[11px]"
-                      [class.bg-amber-500/10]="idx === 0"
-                      [class.text-amber-500]="idx === 0"
-                      [class.bg-stone-500/10]="idx !== 0"
-                      [class.text-stone-600]="idx !== 0"
-                    >
-                      {{ idx + 1 }}
-                    </span>
-                  </td>
-                  <td class="py-3 px-3">
-                    <div class="font-bold text-foreground text-xs leading-tight">{{ item.productName }}</div>
-                    @if (item.variantName) {
-                      <div class="text-[11px] text-muted-foreground mt-0.5">{{ item.variantName }}</div>
-                    }
-                  </td>
-                  <td class="py-3 px-3 text-right font-semibold text-xs text-foreground">
-                    {{ item.unitsSold }}
-                  </td>
-                  <td class="py-3 px-3 text-right font-mono font-bold text-xs text-primary">
-                    S/ {{ item.totalRevenue.toFixed(2) }}
-                  </td>
-                  <td class="py-3 px-3">
-                    <div class="flex items-center gap-2">
-                      <div class="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                        <div
-                          class="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                          [style.width.%]="getPercentage(item.totalRevenue)"
-                        ></div>
-                      </div>
-                      <span class="text-[10px] font-mono text-muted-foreground w-8 text-right">
-                        {{ getPercentage(item.totalRevenue) }}%
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <div class="min-h-[260px] w-full">
+          <app-horizontal-bar-chart
+            [items]="chartItems()"
+            metricName="Ingresos"
+          />
         </div>
       }
     </div>
@@ -114,14 +65,16 @@ export class TopProductsCard {
     return this.analyticsService.summary()?.topProducts || [];
   });
 
-  readonly maxRevenue = computed(() => {
-    const products = this.topProducts();
-    if (products.length === 0) return 1;
-    return Math.max(...products.map((p) => p.totalRevenue), 1);
-  });
-
-  getPercentage(revenue: number): number {
-    const max = this.maxRevenue();
-    return Math.round((revenue / max) * 100);
-  }
+  readonly chartItems = computed<BarCategoryItem[]>(() =>
+    this.topProducts()
+      .slice(0, 10)
+      .map((item) => {
+        const baseName = item.variantName ? `${item.productName} (${item.variantName})` : item.productName;
+        return {
+          id: item.variantId,
+          label: `${baseName} · ${item.unitsSold} unid.`,
+          value: Number(item.totalRevenue ?? 0),
+        };
+      }),
+  );
 }

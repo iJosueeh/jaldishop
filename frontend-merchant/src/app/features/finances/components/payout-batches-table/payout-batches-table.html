@@ -21,11 +21,8 @@
     </button>
   </div>
 
-  @if (isLoading() && batches().length === 0) {
-    <div class="py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-      <div class="w-6 h-6 border-2 border-[#005141] border-t-transparent rounded-full animate-spin"></div>
-      <span class="text-xs">Cargando transferencias...</span>
-    </div>
+  @if (initialLoading()) {
+    <app-skeleton-table [rows]="4" [showAvatar]="false" label="Cargando transferencias..." />
   } @else if (batches().length === 0) {
     <div class="py-10 text-center flex flex-col items-center justify-center gap-2 text-muted-foreground">
       <p class="text-xs">Aún no tienes solicitudes de desembolso registradas.</p>
@@ -34,7 +31,7 @@
       </p>
     </div>
   } @else {
-    <div class="overflow-x-auto">
+    <div tabindex="0" role="region" aria-label="Historial de desembolsos" class="overflow-x-auto focus-ring rounded-xl">
       <table class="w-full text-left text-xs">
         <thead class="text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/60">
           <tr>
@@ -77,5 +74,34 @@
         </tbody>
       </table>
     </div>
+
+    @if (totalPages() > 1) {
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/60 text-xs text-muted-foreground">
+        <span class="font-mono tabular-nums">
+          Mostrando {{ rangeStart() }}–{{ rangeEnd() }} de {{ totalElements() }}
+        </span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="goToPage(page() - 1)"
+            [disabled]="page() === 0 || isLoading()"
+            class="h-8 px-3 rounded-lg border border-border bg-card text-foreground font-semibold hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-ring"
+          >
+            Anterior
+          </button>
+          <span class="font-mono tabular-nums text-foreground font-semibold px-1">
+            {{ page() + 1 }} / {{ totalPages() }}
+          </span>
+          <button
+            type="button"
+            (click)="goToPage(page() + 1)"
+            [disabled]="page() + 1 >= totalPages() || isLoading()"
+            class="h-8 px-3 rounded-lg border border-border bg-card text-foreground font-semibold hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-ring"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+    }
   }
 </div>

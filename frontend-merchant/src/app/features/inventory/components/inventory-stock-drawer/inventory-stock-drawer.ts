@@ -14,6 +14,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { InventoryResponse } from '../../../../core/models/inventory.models';
 import { InventoryService } from '../../../../core/services/inventory.service';
+import { catchError, of, switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-inventory-stock-drawer',
@@ -45,9 +46,12 @@ export class InventoryStockDrawer {
   readonly stockSaved = output<InventoryResponse>();
 
   readonly quantity = signal<number>(0);
+  readonly isThresholdEnabled = signal<boolean>(false);
+  readonly thresholdValue = signal<number>(0);
   readonly isSaving = signal<boolean>(false);
   readonly isClosing = signal<boolean>(false);
   readonly validationError = signal<string | null>(null);
+  readonly thresholdError = signal<string | null>(null);
   readonly serverError = signal<string | null>(null);
 
   readonly availablePreview = computed(() => {
@@ -57,12 +61,41 @@ export class InventoryStockDrawer {
     return Math.max(0, currentQ - reserved);
   });
 
+  readonly suggestedThreshold = computed(() => {
+    const q = this.quantity();
+    if (isNaN(q) || q <= 0) return 1;
+    return Math.max(1, Math.round(q * 0.2));
+  });
+
+  readonly isLowStockPreview = computed(() => {
+    if (!this.isThresholdEnabled()) return false;
+    const q = this.quantity();
+    if (isNaN(q)) return false;
+    return q <= this.thresholdValue();
+  });
+
+  private initializedSessionKey: string | null = null;
+
   constructor() {
     effect(() => {
+      const open = this.isOpen();
       const v = this.variant();
-      if (v) {
+      if (!open || !v) {
+        this.initializedSessionKey = null;
+        return;
+      }
+      if (this.initializedSessionKey !== v.variantId) {
+        this.initializedSessionKey = v.variantId;
         this.quantity.set(v.physicalQuantity ?? 0);
+        if (v.lowStockThreshold !== null) {
+          this.isThresholdEnabled.set(true);
+          this.thresholdValue.set(v.lowStockThreshold);
+        } else {
+          this.isThresholdEnabled.set(false);
+          this.thresholdValue.set(0);
+        }
         this.validationError.set(null);
+        this.thresholdError.set(null);
         this.serverError.set(null);
       }
     });
@@ -124,6 +157,49 @@ export class InventoryStockDrawer {
     this.serverError.set(null);
   }
 
+  onToggleThreshold(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.isThresholdEnabled.set(checked);
+    this.serverError.set(null);
+    if (!checked) {
+      this.thresholdError.set(null);
+    } else {
+      this.validateThreshold(this.thresholdValue());
+    }
+  }
+
+  applyThresholdPreset(val: number): void {
+    this.isThresholdEnabled.set(true);
+    this.serverError.set(null);
+    this.validateThreshold(val);
+  }
+
+  onThresholdInput(event: Event): void {
+    const rawVal = (event.target as HTMLInputElement).value.trim();
+    this.serverError.set(null);
+    if (rawVal === '') {
+      this.thresholdError.set('Ingresa un valor para el umbral.');
+      return;
+    }
+    this.validateThreshold(Number(rawVal));
+  }
+
+  private validateThreshold(val: number): boolean {
+    if (isNaN(val) || !Number.isInteger(val) || val < 0) {
+      this.thresholdError.set('El umbral debe ser un número entero mayor o igual a 0.');
+      return false;
+    }
+    if (val > this.MAX_STOCK) {
+      this.thresholdError.set(
+        `El umbral máximo permitido es ${this.MAX_STOCK.toLocaleString()} unidades.`,
+      );
+      return false;
+    }
+    this.thresholdValue.set(val);
+    this.thresholdError.set(null);
+    return true;
+  }
+
   onSubmit(): void {
     if (this.isSaving()) {
       return;
@@ -153,27 +229,76 @@ export class InventoryStockDrawer {
       return;
     }
 
+    let nextThreshold: number | null = null;
+    if (this.isThresholdEnabled()) {
+      if (!this.validateThreshold(this.thresholdValue())) {
+        return;
+      }
+      nextThreshold = this.thresholdValue();
+    }
+
+    const thresholdChanged = nextThreshold !== (currentVariant.lowStockThreshold ?? null);
+
     this.isSaving.set(true);
     this.serverError.set(null);
 
-    this.inventoryService.updateStock(currentVariant.variantId, q).subscribe({
-      next: (updated) => {
-        this.isSaving.set(false);
-        this.stockSaved.emit(updated);
-        this.close.emit();
-      },
-      error: (err) => {
-        this.isSaving.set(false);
-        if (err?.error?.code === 'CANNOT_REDUCE_BELOW_RESERVED' || err?.code === 'CANNOT_REDUCE_BELOW_RESERVED') {
-          this.serverError.set(
-            'Conflicto: No se puede reducir la cantidad física por debajo de las órdenes activas en curso.'
+    if (!thresholdChanged) {
+      this.inventoryService.updateStock(currentVariant.variantId, q).subscribe({
+        next: (updated) => {
+          this.isSaving.set(false);
+          this.stockSaved.emit(updated);
+          this.close.emit();
+        },
+        error: (err) => this.handleStockError(err),
+      });
+      return;
+    }
+
+    let savedAfterStock: InventoryResponse | null = null;
+    this.inventoryService
+      .updateStock(currentVariant.variantId, q)
+      .pipe(
+        switchMap((stockUpdated) => {
+          savedAfterStock = stockUpdated;
+          return this.inventoryService.updateThreshold(currentVariant.variantId, nextThreshold).pipe(
+            catchError((thresholdErr) => {
+              this.isSaving.set(false);
+              this.stockSaved.emit(stockUpdated);
+              this.serverError.set(
+                thresholdErr?.error?.message ||
+                  thresholdErr?.message ||
+                  'Stock guardado, pero no se pudo actualizar el umbral. Reintenta guardar.',
+              );
+              return of(null);
+            }),
           );
-        } else if (err?.status === 409) {
-          this.serverError.set('Conflicto al actualizar stock. Verifica que la variante esté activa.');
-        } else {
-          this.serverError.set(err?.error?.message || err?.message || 'Error al guardar existencias.');
-        }
-      },
-    });
+        }),
+      )
+      .subscribe({
+        next: (finalUpdated) => {
+          if (!finalUpdated) return;
+          this.isSaving.set(false);
+          this.stockSaved.emit(finalUpdated);
+          this.close.emit();
+        },
+        error: (err) => {
+          if (!savedAfterStock) {
+            this.handleStockError(err);
+          }
+        },
+      });
+  }
+
+  private handleStockError(err: any): void {
+    this.isSaving.set(false);
+    if (err?.error?.code === 'CANNOT_REDUCE_BELOW_RESERVED' || err?.code === 'CANNOT_REDUCE_BELOW_RESERVED') {
+      this.serverError.set(
+        'Conflicto: No se puede reducir la cantidad física por debajo de las órdenes activas en curso.'
+      );
+    } else if (err?.status === 409) {
+      this.serverError.set('Conflicto al actualizar stock. Verifica que la variante esté activa.');
+    } else {
+      this.serverError.set(err?.error?.message || err?.message || 'Error al guardar existencias.');
+    }
   }
 }

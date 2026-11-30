@@ -11,6 +11,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -383,6 +385,216 @@ public class JdbcAnalyticsRepositoryAdapter implements AnalyticsRepository {
             }
             return new CustomerSpendingSummary(userId, 0L, BigDecimal.ZERO, BigDecimal.ZERO, null, null);
         });
+    }
+
+    @Override
+    public List<DailyAnalyticsPoint> findMerchantDailySeries(PeriodFilter period, UUID storeId) {
+        Objects.requireNonNull(storeId, "storeId es obligatorio para serie diaria de comercio");
+
+        String sql = """
+            WITH daily_agg AS (
+                SELECT
+                    (o.confirmed_at AT TIME ZONE :zone_id)::date AS day,
+                    COALESCE(SUM(o.total_amount), 0) AS gross_sales,
+                    COALESCE(SUM(COALESCE(opb.merchant_commission_total, 0)), 0) AS commissions,
+                    COALESCE(SUM(COALESCE(opb.merchant_net_amount, o.total_amount)), 0) AS net_revenue,
+                    COUNT(o.id) AS orders_count
+                FROM orders o
+                LEFT JOIN order_payment_breakdowns opb ON opb.order_id = o.id
+                WHERE o.store_id = cast(:store_id as uuid)
+                  AND o.status != 'CANCELLED'
+                  AND o.confirmed_at >= :start_instant
+                  AND o.confirmed_at < :end_instant
+                GROUP BY 1
+            )
+            SELECT
+                gs.day::date AS day,
+                COALESCE(da.gross_sales, 0) AS gross_sales,
+                COALESCE(da.commissions, 0) AS commissions,
+                COALESCE(da.net_revenue, 0) AS net_revenue,
+                COALESCE(da.orders_count, 0) AS orders_count
+            FROM generate_series(cast(:start_date as date), cast(:end_date as date), interval '1 day') AS gs(day)
+            LEFT JOIN daily_agg da ON da.day = gs.day::date
+            ORDER BY gs.day ASC;
+            """;
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("start_instant", Timestamp.from(period.startInstant()))
+                .addValue("end_instant", Timestamp.from(period.endInstant()))
+                .addValue("start_date", period.fromDate())
+                .addValue("end_date", period.toDate())
+                .addValue("zone_id", period.zoneId().getId())
+                .addValue("store_id", storeId, Types.OTHER);
+
+        return jdbcTemplate.query(sql, params, (rs, rowNum) -> new DailyAnalyticsPoint(
+                rs.getObject("day", LocalDate.class),
+                rs.getBigDecimal("gross_sales"),
+                rs.getBigDecimal("commissions"),
+                rs.getBigDecimal("net_revenue"),
+                rs.getLong("orders_count")
+        ));
+    }
+
+    @Override
+    public CommissionSummary findMerchantCommissionSummary(PeriodFilter period, UUID storeId) {
+        Objects.requireNonNull(storeId, "storeId es obligatorio para resumen de comisiones");
+
+        String sql = """
+            SELECT
+                COALESCE(SUM(o.total_amount), 0) AS gross_sales,
+                COALESCE(SUM(COALESCE(opb.merchant_commission_total, 0)), 0) AS total_commissions,
+                COALESCE(SUM(COALESCE(opb.merchant_net_amount, o.total_amount)), 0) AS net_merchant_revenue
+            FROM orders o
+            LEFT JOIN order_payment_breakdowns opb ON opb.order_id = o.id
+            WHERE o.store_id = cast(:store_id as uuid)
+              AND o.status != 'CANCELLED'
+              AND o.confirmed_at >= :start_instant
+              AND o.confirmed_at < :end_instant;
+            """;
+
+        MapSqlParameterSource params = createBaseParams(period, storeId, null);
+
+        return jdbcTemplate.query(sql, params, (rs) -> {
+            if (rs.next()) {
+                return CommissionSummary.of(
+                        rs.getBigDecimal("gross_sales"),
+                        rs.getBigDecimal("total_commissions"),
+                        rs.getBigDecimal("net_merchant_revenue")
+                );
+            }
+            return CommissionSummary.empty();
+        });
+    }
+
+    @Override
+    public MerchantAnalyticsDistributions findMerchantDistributions(PeriodFilter period, UUID storeId) {
+        Objects.requireNonNull(storeId, "storeId es obligatorio para distribuciones de comercio");
+
+        String sql = """
+            WITH period_orders AS (
+                SELECT
+                    o.delivery_mode,
+                    o.status,
+                    COALESCE(opb.payment_method, 'MERCADO_PAGO') AS payment_method,
+                    o.total_amount
+                FROM orders o
+                LEFT JOIN order_payment_breakdowns opb ON opb.order_id = o.id
+                WHERE o.store_id = cast(:store_id as uuid)
+                  AND o.confirmed_at >= :start_instant
+                  AND o.confirmed_at < :end_instant
+            )
+            SELECT
+                'DELIVERY_MODE' AS dimension,
+                po.delivery_mode AS bucket_key,
+                COUNT(*) AS bucket_count,
+                COALESCE(SUM(po.total_amount), 0) AS bucket_amount
+            FROM period_orders po
+            WHERE po.status != 'CANCELLED'
+            GROUP BY po.delivery_mode
+            UNION ALL
+            SELECT
+                'PAYMENT_METHOD' AS dimension,
+                po.payment_method AS bucket_key,
+                COUNT(*) AS bucket_count,
+                COALESCE(SUM(po.total_amount), 0) AS bucket_amount
+            FROM period_orders po
+            WHERE po.status != 'CANCELLED'
+            GROUP BY po.payment_method
+            UNION ALL
+            SELECT
+                'ORDER_STATUS' AS dimension,
+                CASE
+                    WHEN po.status = 'COMPLETED' THEN 'COMPLETED'
+                    WHEN po.status = 'CANCELLED' THEN 'CANCELLED'
+                    ELSE 'ACTIVE'
+                END AS bucket_key,
+                COUNT(*) AS bucket_count,
+                COALESCE(SUM(po.total_amount), 0) AS bucket_amount
+            FROM period_orders po
+            GROUP BY 2;
+            """;
+
+        MapSqlParameterSource params = createBaseParams(period, storeId, null);
+        List<DistributionBucket> byDeliveryMode = new ArrayList<>();
+        List<DistributionBucket> byPaymentMethod = new ArrayList<>();
+        List<DistributionBucket> byOrderStatus = new ArrayList<>();
+
+        jdbcTemplate.query(sql, params, (rs) -> {
+            String dimension = rs.getString("dimension");
+            String key = rs.getString("bucket_key");
+            long count = rs.getLong("bucket_count");
+            BigDecimal amount = rs.getBigDecimal("bucket_amount");
+            DistributionBucket bucket = new DistributionBucket(key, resolveDistributionLabel(dimension, key), count, amount);
+            switch (dimension) {
+                case "DELIVERY_MODE" -> byDeliveryMode.add(bucket);
+                case "PAYMENT_METHOD" -> byPaymentMethod.add(bucket);
+                case "ORDER_STATUS" -> byOrderStatus.add(bucket);
+                default -> { }
+            }
+        });
+
+        return new MerchantAnalyticsDistributions(byDeliveryMode, byPaymentMethod, byOrderStatus);
+    }
+
+    @Override
+    public PreviousPeriodSummary findMerchantPreviousPeriodSummary(PeriodFilter period, UUID storeId) {
+        Objects.requireNonNull(storeId, "storeId es obligatorio para comparativa de periodo anterior");
+
+        String sql = """
+            SELECT
+                COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN o.total_amount ELSE 0 END), 0) AS gross_sales,
+                COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN COALESCE(opb.merchant_net_amount, o.total_amount) ELSE 0 END), 0) AS net_revenue,
+                COUNT(CASE WHEN o.status != 'CANCELLED' THEN 1 END) AS orders_count,
+                COUNT(CASE WHEN o.status = 'COMPLETED' THEN 1 END) AS completed_orders_count,
+                COUNT(CASE WHEN o.status = 'CANCELLED' THEN 1 END) AS cancelled_orders_count,
+                COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN COALESCE(opb.merchant_commission_total, 0) ELSE 0 END), 0) AS total_commissions
+            FROM orders o
+            LEFT JOIN order_payment_breakdowns opb ON opb.order_id = o.id
+            WHERE o.store_id = cast(:store_id as uuid)
+              AND o.confirmed_at >= :start_instant
+              AND o.confirmed_at < :end_instant;
+            """;
+
+        MapSqlParameterSource params = createBaseParams(period, storeId, null);
+
+        return jdbcTemplate.query(sql, params, (rs) -> {
+            if (rs.next()) {
+                return PreviousPeriodSummary.of(
+                        rs.getBigDecimal("gross_sales"),
+                        rs.getBigDecimal("net_revenue"),
+                        rs.getLong("orders_count"),
+                        rs.getLong("completed_orders_count"),
+                        rs.getLong("cancelled_orders_count"),
+                        rs.getBigDecimal("total_commissions")
+                );
+            }
+            return PreviousPeriodSummary.empty();
+        });
+    }
+
+    private String resolveDistributionLabel(String dimension, String key) {
+        if (key == null) return "Otro";
+        return switch (dimension) {
+            case "DELIVERY_MODE" -> switch (key) {
+                case "DELIVERY" -> "Delivery";
+                case "PICKUP" -> "Retiro en tienda";
+                default -> key;
+            };
+            case "PAYMENT_METHOD" -> switch (key) {
+                case "CARD" -> "Tarjeta";
+                case "MERCADO_PAGO", "ONLINE" -> "Mercado Pago";
+                case "CASH" -> "Efectivo";
+                case "YAPE", "PLIN" -> key;
+                default -> key;
+            };
+            case "ORDER_STATUS" -> switch (key) {
+                case "COMPLETED" -> "Completados";
+                case "ACTIVE" -> "En curso";
+                case "CANCELLED" -> "Cancelados";
+                default -> key;
+            };
+            default -> key;
+        };
     }
 
     private ProductSalesRank mapProductSalesRank(ResultSet rs, int rowNum) throws SQLException {

@@ -82,10 +82,7 @@
           <p class="text-xs text-rose-700 font-medium max-w-xs">{{ errorMessage() }}</p>
         </div>
       } @else if (isLoading() && !order()) {
-        <div class="p-8 flex flex-col items-center justify-center gap-3 text-stone-500 py-20 animate-pulse">
-          <div class="w-8 h-8 border-2 border-[#005141] border-t-transparent rounded-full animate-spin"></div>
-          <span class="text-xs font-semibold">Cargando detalle del pedido...</span>
-        </div>
+        <app-skeleton-drawer [sections]="4" label="Cargando detalle del pedido..." />
       } @else if (order()) {
       <!-- Badge de Estado del Pedido -->
       <div

@@ -23,9 +23,11 @@ export class Pagination {
   currentPage = input<number>(1);
   totalItems = input<number>(0);
   pageSize = input<number>(10);
+  pageSizeOptions = input<number[]>([]);
   itemLabel = input<string>('elementos');
 
   pageChange = output<number>();
+  pageSizeChange = output<number>();
 
   totalPages = computed(() => {
     const size = this.pageSize();
@@ -40,6 +42,37 @@ export class Pagination {
       pageList.push(i);
     }
     return pageList;
+  });
+
+  visiblePages = computed<Array<number | 'ellipsis'>>(() => {
+    const total = this.totalPages();
+    const current = Math.min(Math.max(1, this.currentPage()), total);
+    if (total <= 7) {
+      return this.pages();
+    }
+
+    const result: Array<number | 'ellipsis'> = [1];
+    const windowStart = Math.max(2, current - 1);
+    const windowEnd = Math.min(total - 1, current + 1);
+
+    if (windowStart > 3) {
+      result.push('ellipsis');
+    } else if (windowStart === 3) {
+      result.push(2);
+    }
+
+    for (let p = windowStart; p <= windowEnd; p++) {
+      result.push(p);
+    }
+
+    if (windowEnd < total - 2) {
+      result.push('ellipsis');
+    } else if (windowEnd === total - 2) {
+      result.push(total - 1);
+    }
+
+    result.push(total);
+    return result;
   });
 
   startItem = computed(() => {
@@ -69,6 +102,13 @@ export class Pagination {
   onNext(): void {
     if (this.hasNext()) {
       this.pageChange.emit(this.currentPage() + 1);
+    }
+  }
+
+  onPageSizeSelect(event: Event): void {
+    const nextSize = Number((event.target as HTMLSelectElement).value);
+    if (Number.isFinite(nextSize) && nextSize > 0 && nextSize !== this.pageSize()) {
+      this.pageSizeChange.emit(nextSize);
     }
   }
 }

@@ -26,7 +26,27 @@
   </div>
 
   <!-- Grid de Métricas de Salud Operativa -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+  @if (isLoading()) {
+    <div
+      class="skeleton-container grid grid-cols-1 md:grid-cols-3 gap-4 pt-2"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando salud operativa..."
+    >
+      <span class="sr-only">Cargando salud operativa...</span>
+      @for (i of [1, 2, 3]; track i) {
+        <div class="p-4 rounded-2xl bg-surface-container/40 border border-outline-variant/20 space-y-3" aria-hidden="true">
+          <div class="flex items-center justify-between">
+            <app-skeleton-block widthClass="w-32" heightClass="h-3.5" />
+            <app-skeleton-block widthClass="w-12" heightClass="h-4" />
+          </div>
+          <app-skeleton-block variant="pill" widthClass="w-full" heightClass="h-2.5" />
+          <app-skeleton-block widthClass="w-2/3" heightClass="h-3" />
+        </div>
+      }
+    </div>
+  } @else {
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 data-enter">
     <!-- 1. Tasa de Operatividad de Comercios -->
     <div class="p-4 rounded-2xl bg-surface-container/40 border border-outline-variant/20 flex flex-col justify-between gap-3">
       <div class="flex items-center justify-between">
@@ -126,4 +146,5 @@
       }
     </div>
   </div>
+  }
 </div>

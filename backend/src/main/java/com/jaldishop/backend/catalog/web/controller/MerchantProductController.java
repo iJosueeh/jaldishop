@@ -26,6 +26,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -87,10 +88,15 @@ public class MerchantProductController {
                 request.name(),
                 request.slug(),
                 request.description(),
-                request.imageUrl()
+                request.imageUrl(),
+                request.images()
         );
         Product created = createProductService.execute(command);
-        return ResponseEntity.status(HttpStatus.CREATED).body(responseMapper.toResponse(created));
+        List<String> images = getProductsService.getOrderedImageUrls(created.getId());
+        ProductResponse response = (images != null && !images.isEmpty())
+                ? responseMapper.toResponse(created, null, Collections.emptyMap(), images)
+                : responseMapper.toResponse(created);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
@@ -101,10 +107,17 @@ public class MerchantProductController {
     ) {
         storeContextService.validateStoreOwnership(storeId, principal);
         List<Product> products = getProductsService.execute(new GetProductsQuery(storeId, categoryId));
+        List<UUID> productIds = products.stream().map(Product::getId).toList();
+        Map<UUID, List<String>> imagesByProductId = getProductsService.getOrderedImageUrlsByProductIds(productIds);
 
         if (variantRepository == null) {
             List<ProductResponse> response = products.stream()
-                    .map(responseMapper::toResponse)
+                    .map(product -> {
+                        List<String> images = imagesByProductId.get(product.getId());
+                        return (images != null && !images.isEmpty())
+                                ? responseMapper.toResponse(product, null, Collections.emptyMap(), images)
+                                : responseMapper.toResponse(product);
+                    })
                     .toList();
             return ResponseEntity.ok(response);
         }
@@ -116,9 +129,21 @@ public class MerchantProductController {
         List<ProductResponse> response = products.stream()
                 .map(product -> {
                     List<ProductVariant> vars = variantsByProductId.get(product.getId());
-                    return (vars != null && !vars.isEmpty())
-                            ? responseMapper.toResponse(product, vars)
-                            : responseMapper.toResponse(product);
+                    List<String> images = imagesByProductId.get(product.getId());
+                    boolean hasVars = vars != null && !vars.isEmpty();
+                    boolean hasImages = images != null && !images.isEmpty();
+                    if (!hasVars && !hasImages) {
+                        return responseMapper.toResponse(product);
+                    }
+                    if (!hasImages) {
+                        return responseMapper.toResponse(product, vars);
+                    }
+                    return responseMapper.toResponse(
+                            product,
+                            hasVars ? vars : null,
+                            Collections.emptyMap(),
+                            images
+                    );
                 })
                 .toList();
         return ResponseEntity.ok(response);
@@ -135,10 +160,21 @@ public class MerchantProductController {
         List<ProductVariant> variants = variantRepository != null
                 ? variantRepository.findByProductId(productId)
                 : null;
-        if (variants != null && !variants.isEmpty()) {
+        List<String> images = getProductsService.getOrderedImageUrls(productId);
+        boolean hasVars = variants != null && !variants.isEmpty();
+        boolean hasImages = images != null && !images.isEmpty();
+        if (!hasVars && !hasImages) {
+            return ResponseEntity.ok(responseMapper.toResponse(product));
+        }
+        if (!hasImages) {
             return ResponseEntity.ok(responseMapper.toResponse(product, variants));
         }
-        return ResponseEntity.ok(responseMapper.toResponse(product));
+        return ResponseEntity.ok(responseMapper.toResponse(
+                product,
+                hasVars ? variants : null,
+                Collections.emptyMap(),
+                images
+        ));
     }
 
     @PutMapping("/{productId}")
@@ -157,10 +193,15 @@ public class MerchantProductController {
                 request.slug(),
                 request.description(),
                 request.imageUrl(),
-                request.status()
+                request.status(),
+                request.images()
         );
         Product updated = updateProductService.execute(command);
-        return ResponseEntity.ok(responseMapper.toResponse(updated));
+        List<String> images = getProductsService.getOrderedImageUrls(updated.getId());
+        ProductResponse response = (images != null && !images.isEmpty())
+                ? responseMapper.toResponse(updated, null, Collections.emptyMap(), images)
+                : responseMapper.toResponse(updated);
+        return ResponseEntity.ok(response);
     }
 
     @PatchMapping("/{productId}/status")

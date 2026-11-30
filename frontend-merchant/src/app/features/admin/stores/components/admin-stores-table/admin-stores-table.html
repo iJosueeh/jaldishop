@@ -1,4 +1,7 @@
 <div class="bg-surface-container-lowest border border-outline-variant/30 rounded-3xl shadow-2xs overflow-hidden font-sans">
+  @if (isLoading()) {
+    <app-skeleton-table [rows]="5" [showAvatar]="true" avatarRounded="xl" label="Cargando tiendas..." />
+  } @else {
   <div class="overflow-x-auto">
     <table class="w-full text-left text-xs text-on-surface border-collapse">
       <!-- Encabezados de Tabla -->
@@ -145,4 +148,5 @@
       </tbody>
     </table>
   </div>
+  }
 </div>

@@ -1,7 +1,7 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matReceiptLongOutline,
@@ -40,6 +40,7 @@ export class StoreTaxCard {
   private readonly fb = inject(FormBuilder);
   private readonly storeService = inject(StoreService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isSaving = signal<boolean>(false);
   readonly isRusActive = signal<boolean>(true);
@@ -66,7 +67,7 @@ export class StoreTaxCard {
   constructor() {
     effect(() => {
       const store = this.storeService.currentStore();
-      if (store) {
+      if (store && !this.taxForm.dirty) {
         const regime = store.taxRegime || 'RUS';
         const isRus = regime === 'RUS' || regime === 'NONE';
         const currentRate = store.taxRate ?? (isRus ? 0 : 18);
@@ -91,36 +92,45 @@ export class StoreTaxCard {
       }
     });
 
-    this.taxForm.get('taxRegime')?.valueChanges.subscribe((regime: TaxRegime) => {
-      const isRus = regime === 'RUS' || regime === 'NONE';
-      this.isRusActive.set(isRus);
+    this.taxForm
+      .get('taxRegime')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((regime: TaxRegime) => {
+        const isRus = regime === 'RUS' || regime === 'NONE';
+        this.isRusActive.set(isRus);
 
-      const allowed = getAllowedDocTypesForRegime(regime);
-      const currentType = this.taxForm.get('taxIdType')?.value as TaxIdType;
-      if (!allowed.includes(currentType)) {
-        this.taxForm.patchValue({ taxIdType: allowed[0] }, { emitEvent: false });
-      }
-      this.taxForm.get('taxIdNumber')?.updateValueAndValidity();
+        const allowed = getAllowedDocTypesForRegime(regime);
+        const currentType = this.taxForm.get('taxIdType')?.value as TaxIdType;
+        if (!allowed.includes(currentType)) {
+          this.taxForm.patchValue({ taxIdType: allowed[0] }, { emitEvent: false });
+        }
+        this.taxForm.get('taxIdNumber')?.updateValueAndValidity();
 
-      this.applyRegimeControlState(isRus);
-      if (isRus) {
-        this.taxForm.patchValue({ canIssueInvoices: false, igvExempt: true, taxRate: 0 }, { emitEvent: false });
-      } else {
-        this.taxForm.patchValue({ igvExempt: false, taxRate: 18 }, { emitEvent: false });
-      }
-    });
+        this.applyRegimeControlState(isRus);
+        if (isRus) {
+          this.taxForm.patchValue({ canIssueInvoices: false, igvExempt: true, taxRate: 0 }, { emitEvent: false });
+        } else {
+          this.taxForm.patchValue({ igvExempt: false, taxRate: 18 }, { emitEvent: false });
+        }
+      });
 
-    this.taxForm.get('taxIdType')?.valueChanges.subscribe(() => {
-      this.taxForm.get('taxIdNumber')?.updateValueAndValidity();
-    });
+    this.taxForm
+      .get('taxIdType')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.taxForm.get('taxIdNumber')?.updateValueAndValidity();
+      });
 
-    this.taxForm.get('igvExempt')?.valueChanges.subscribe((exempt: boolean) => {
-      const regime = (this.taxForm.get('taxRegime')?.value || 'RUS') as TaxRegime;
-      this.taxForm.patchValue(
-        { taxRate: getDefaultTaxRateForRegime(regime, !!exempt) },
-        { emitEvent: false }
-      );
-    });
+    this.taxForm
+      .get('igvExempt')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((exempt: boolean) => {
+        const regime = (this.taxForm.get('taxRegime')?.value || 'RUS') as TaxRegime;
+        this.taxForm.patchValue(
+          { taxRate: getDefaultTaxRateForRegime(regime, !!exempt) },
+          { emitEvent: false }
+        );
+      });
   }
 
   private applyRegimeControlState(isRus: boolean): void {
@@ -136,6 +146,7 @@ export class StoreTaxCard {
   }
 
   onSave(): void {
+    if (this.isSaving()) return;
     if (this.taxForm.invalid) {
       this.taxForm.markAllAsTouched();
       this.toastService.error('Revisa los datos fiscales ingresados.');
@@ -156,9 +167,11 @@ export class StoreTaxCard {
         canIssueInvoices: isRus ? false : !!raw.canIssueInvoices,
         taxRate: isRus ? 0 : (raw.taxRate ?? 18),
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.isSaving.set(false);
+          this.taxForm.markAsPristine();
           this.toastService.success('Perfil fiscal SUNAT actualizado exitosamente.');
         },
         error: (err) => {

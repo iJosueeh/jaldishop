@@ -11,6 +11,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { ToastService } from '../../../core/services/toast.service';
 import { StoreService } from '../../../core/services/store.service';
+import { OrderService } from '../../../core/services/order.service';
 import { FiscalReceiptResponse } from '../../../core/models/billing.models';
 import { environment } from '../../../../environments/environment';
 import {
@@ -40,6 +41,7 @@ import {
 export class ThermalTicketModal {
   private readonly toastService = inject(ToastService);
   private readonly storeService = inject(StoreService, { optional: true });
+  private readonly orderService = inject(OrderService, { optional: true });
   private readonly http = inject(HttpClient, { optional: true });
 
   readonly isOpen = input<boolean>(false);
@@ -52,21 +54,35 @@ export class ThermalTicketModal {
   readonly paperWidth = signal<80 | 58>(80);
   readonly copied = signal<boolean>(false);
   readonly activeReceipt = signal<FiscalReceiptResponse | null>(null);
+  readonly modalTitle = computed(() => {
+    const receipt = this.activeReceipt();
+    if (receipt) {
+      return receipt.documentTypeCode === '00'
+        ? 'Nota de Venta'
+        : receipt.documentTypeName || 'Comprobante de Venta';
+    }
+    return this.orders().length > 0 ? 'Comandas Operativas' : 'Comanda / Ticket de Venta';
+  });
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const open = this.isOpen();
       const single = this.order();
-      if (!open || !single?.id || !this.http) {
+      if (!open || !single?.id || (!this.orderService && !this.http)) {
         this.activeReceipt.set(null);
         return;
       }
-      this.http
-        .get<FiscalReceiptResponse>(`${environment.apiUrl}/orders/${encodeURIComponent(single.id)}/receipt`)
-        .subscribe({
-          next: (receipt) => this.activeReceipt.set(receipt),
-          error: () => this.activeReceipt.set(null),
-        });
+      const source$ = this.orderService
+        ? this.orderService.getOrderReceipt(single.id)
+        : this.http!.get<FiscalReceiptResponse>(
+            `${environment.apiUrl}/orders/${encodeURIComponent(single.id)}/receipt`,
+          );
+
+      const sub = source$.subscribe({
+        next: (receipt) => this.activeReceipt.set(receipt),
+        error: () => this.activeReceipt.set(null),
+      });
+      onCleanup(() => sub.unsubscribe());
     });
   }
 
@@ -82,6 +98,7 @@ export class ThermalTicketModal {
       receiptTypeCode: receipt?.documentTypeCode,
       receiptTypeName: receipt?.documentTypeName,
       receiptFullNumber: receipt?.fullNumber,
+      receiptIssuedAt: receipt?.issuedAt,
       customerDocType: receipt?.customerDocType,
       customerDocNumber: receipt?.customerDocNumber,
       taxableAmount: receipt?.taxableAmount,

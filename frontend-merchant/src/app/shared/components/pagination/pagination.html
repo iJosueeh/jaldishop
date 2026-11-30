@@ -1,18 +1,37 @@
 <footer
   class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-on-surface-variant text-xs font-medium"
 >
-  <span>
-    Mostrando
-    <strong class="text-on-surface font-bold">
-      @if (totalItems() > 0) {
-        {{ startItem() }} - {{ endItem() }} de {{ totalItems() }}
-      } @else {
-        0 de 0
-      }
-    </strong>
-    {{ itemLabel() }}
-  </span>
-  <div class="flex items-center gap-1">
+  <div class="flex items-center gap-3 flex-wrap justify-center sm:justify-start">
+    <span class="tabular-nums">
+      Mostrando
+      <strong class="text-on-surface font-bold">
+        @if (totalItems() > 0) {
+          {{ startItem() }} - {{ endItem() }} de {{ totalItems() }}
+        } @else {
+          0 de 0
+        }
+      </strong>
+      {{ itemLabel() }}
+    </span>
+
+    @if (pageSizeOptions().length > 0) {
+      <label class="inline-flex items-center gap-1.5 text-xs text-on-surface-variant">
+        <span>Por página:</span>
+        <select
+          [value]="pageSize()"
+          (change)="onPageSizeSelect($event)"
+          aria-label="Elementos por página"
+          class="py-1 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant/30 text-on-surface font-bold tabular-nums focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+        >
+          @for (opt of pageSizeOptions(); track opt) {
+            <option [value]="opt">{{ opt }}</option>
+          }
+        </select>
+      </label>
+    }
+  </div>
+
+  <nav class="flex items-center gap-1 flex-wrap justify-center" aria-label="Paginación">
     <button
       type="button"
       (click)="onPrevious()"
@@ -20,27 +39,34 @@
       [class.opacity-50]="!hasPrevious()"
       [class.cursor-not-allowed]="!hasPrevious()"
       [class.cursor-pointer]="hasPrevious()"
+      aria-label="Página anterior"
       class="px-3 py-1.5 rounded-xl bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-bold transition-colors flex items-center gap-0.5 border border-outline-variant/30"
     >
       <ng-icon name="matChevronLeftOutline" class="text-[16px]" />
       <span>Anterior</span>
     </button>
-    @for (page of pages(); track page) {
-      <button
-        type="button"
-        (click)="onPageSelect(page)"
-        [class.bg-primary-container]="page === currentPage()"
-        [class.text-white]="page === currentPage()"
-        [class.shadow-2xs]="page === currentPage()"
-        [class.bg-surface-container-lowest]="page !== currentPage()"
-        [class.text-on-surface]="page !== currentPage()"
-        [class.hover:bg-surface-container-high]="page !== currentPage()"
-        [class.border]="page !== currentPage()"
-        [class.border-outline-variant/30]="page !== currentPage()"
-        class="w-8 h-8 rounded-xl font-bold flex items-center justify-center transition-colors cursor-pointer"
-      >
-        {{ page }}
-      </button>
+    @for (item of visiblePages(); track $index) {
+      @if (item === 'ellipsis') {
+        <span class="px-2 text-on-surface-variant/70 select-none" aria-hidden="true">…</span>
+      } @else {
+        <button
+          type="button"
+          (click)="onPageSelect(item)"
+          [attr.aria-current]="item === currentPage() ? 'page' : null"
+          [attr.aria-label]="'Página ' + item"
+          [class.bg-primary-container]="item === currentPage()"
+          [class.text-white]="item === currentPage()"
+          [class.shadow-2xs]="item === currentPage()"
+          [class.bg-surface-container-lowest]="item !== currentPage()"
+          [class.text-on-surface]="item !== currentPage()"
+          [class.hover:bg-surface-container-high]="item !== currentPage()"
+          [class.border]="item !== currentPage()"
+          [class.border-outline-variant/30]="item !== currentPage()"
+          class="w-8 h-8 rounded-xl font-bold tabular-nums flex items-center justify-center transition-colors cursor-pointer"
+        >
+          {{ item }}
+        </button>
+      }
     }
     <button
       type="button"
@@ -49,10 +75,11 @@
       [class.opacity-50]="!hasNext()"
       [class.cursor-not-allowed]="!hasNext()"
       [class.cursor-pointer]="hasNext()"
+      aria-label="Página siguiente"
       class="px-3 py-1.5 rounded-xl bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-bold transition-colors flex items-center gap-0.5 border border-outline-variant/30"
     >
       <span>Siguiente</span>
       <ng-icon name="matChevronRightOutline" class="text-[16px]" />
     </button>
-  </div>
+  </nav>
 </footer>

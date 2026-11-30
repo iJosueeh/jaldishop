@@ -89,6 +89,8 @@ public class UpdateCustomerAddressService {
                 request.reference(),
                 request.latitude(),
                 request.longitude(),
+                request.locationAccuracyMeters(),
+                request.locationSource(),
                 targetDefault
         );
 
@@ -107,6 +109,8 @@ public class UpdateCustomerAddressService {
                 saved.getReference(),
                 saved.getLatitude(),
                 saved.getLongitude(),
+                saved.getLocationAccuracyMeters(),
+                saved.getLocationSource(),
                 saved.isDefault(),
                 saved.getCreatedAt(),
                 saved.getUpdatedAt()

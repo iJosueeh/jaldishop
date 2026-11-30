@@ -13,9 +13,10 @@ import {
 } from '@ng-icons/material-symbols/outline';
 import { CapacityService } from '../../../../core/services/capacity.service';
 import { OrderService } from '../../../../core/services/order.service';
+import { SkeletonBlockComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
-  imports: [NgIcon],
+  imports: [NgIcon, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matViewWeekOutline,

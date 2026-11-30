@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { CapacityException } from '../../../../core/models/capacity.models';
+import { SkeletonCardGridComponent } from '../../../../shared/components/skeleton-loader';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCalendarTodayOutline,
@@ -12,7 +13,7 @@ import {
 } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [NgIcon],
+  imports: [NgIcon, SkeletonCardGridComponent],
   providers: [
     provideIcons({
       matCalendarTodayOutline,

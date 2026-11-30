@@ -1,7 +1,14 @@
 package com.jaldishop.backend.analytics.web.dto;
 
+import com.jaldishop.backend.analytics.domain.model.CommissionSummary;
+import com.jaldishop.backend.analytics.domain.model.DailyAnalyticsPoint;
+import com.jaldishop.backend.analytics.domain.model.DistributionBucket;
+import com.jaldishop.backend.analytics.domain.model.MerchantAnalyticsDistributions;
 import com.jaldishop.backend.analytics.domain.model.MerchantAnalyticsReport;
+import com.jaldishop.backend.analytics.domain.model.PreviousPeriodSummary;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,7 +18,11 @@ public record MerchantAnalyticsSummaryResponse(
         CommercialSummaryResponse commercial,
         FinancialSummaryResponse financial,
         List<ProductSalesRankResponse> topProducts,
-        CapacityDemandSummaryResponse capacityDemand
+        CapacityDemandSummaryResponse capacityDemand,
+        List<DailyAnalyticsPointResponse> dailySeries,
+        CommissionSummaryResponse commissions,
+        MerchantAnalyticsDistributionsResponse distributions,
+        PreviousPeriodSummaryResponse previousPeriod
 ) {
     public static MerchantAnalyticsSummaryResponse from(MerchantAnalyticsReport report) {
         return new MerchantAnalyticsSummaryResponse(
@@ -20,7 +31,97 @@ public record MerchantAnalyticsSummaryResponse(
                 CommercialSummaryResponse.from(report.commercial()),
                 FinancialSummaryResponse.from(report.financial()),
                 report.topProducts().stream().map(ProductSalesRankResponse::from).toList(),
-                CapacityDemandSummaryResponse.from(report.capacityDemand())
+                CapacityDemandSummaryResponse.from(report.capacityDemand()),
+                report.dailySeries() != null
+                        ? report.dailySeries().stream().map(DailyAnalyticsPointResponse::from).toList()
+                        : List.of(),
+                CommissionSummaryResponse.from(report.commissions()),
+                MerchantAnalyticsDistributionsResponse.from(report.distributions()),
+                PreviousPeriodSummaryResponse.from(report.previousPeriod())
         );
+    }
+
+    public record DailyAnalyticsPointResponse(
+            LocalDate date,
+            BigDecimal grossSales,
+            BigDecimal commissions,
+            BigDecimal netRevenue,
+            long ordersCount
+    ) {
+        static DailyAnalyticsPointResponse from(DailyAnalyticsPoint point) {
+            return new DailyAnalyticsPointResponse(
+                    point.date(),
+                    point.grossSales(),
+                    point.commissions(),
+                    point.netRevenue(),
+                    point.ordersCount()
+            );
+        }
+    }
+
+    public record CommissionSummaryResponse(
+            BigDecimal totalCommissions,
+            BigDecimal netMerchantRevenue,
+            BigDecimal effectiveCommissionRate
+    ) {
+        static CommissionSummaryResponse from(CommissionSummary summary) {
+            CommissionSummary safe = summary != null ? summary : CommissionSummary.empty();
+            return new CommissionSummaryResponse(
+                    safe.totalCommissions(),
+                    safe.netMerchantRevenue(),
+                    safe.effectiveCommissionRate()
+            );
+        }
+    }
+
+    public record DistributionBucketResponse(
+            String key,
+            String label,
+            long count,
+            BigDecimal amount
+    ) {
+        static DistributionBucketResponse from(DistributionBucket bucket) {
+            return new DistributionBucketResponse(bucket.key(), bucket.label(), bucket.count(), bucket.amount());
+        }
+    }
+
+    public record MerchantAnalyticsDistributionsResponse(
+            List<DistributionBucketResponse> byDeliveryMode,
+            List<DistributionBucketResponse> byPaymentMethod,
+            List<DistributionBucketResponse> byOrderStatus
+    ) {
+        static MerchantAnalyticsDistributionsResponse from(MerchantAnalyticsDistributions distributions) {
+            MerchantAnalyticsDistributions safe = distributions != null
+                    ? distributions
+                    : MerchantAnalyticsDistributions.empty();
+            return new MerchantAnalyticsDistributionsResponse(
+                    safe.byDeliveryMode().stream().map(DistributionBucketResponse::from).toList(),
+                    safe.byPaymentMethod().stream().map(DistributionBucketResponse::from).toList(),
+                    safe.byOrderStatus().stream().map(DistributionBucketResponse::from).toList()
+            );
+        }
+    }
+
+    public record PreviousPeriodSummaryResponse(
+            BigDecimal grossSales,
+            BigDecimal netRevenue,
+            BigDecimal averageTicket,
+            long ordersCount,
+            long completedOrdersCount,
+            long cancelledOrdersCount,
+            BigDecimal totalCommissions
+    ) {
+        static PreviousPeriodSummaryResponse from(PreviousPeriodSummary summary) {
+            PreviousPeriodSummary safe = summary != null ? summary : PreviousPeriodSummary.empty();
+            return new PreviousPeriodSummaryResponse(
+                    safe.grossSales(),
+                    safe.netRevenue(),
+                    safe.averageTicket(),
+                    safe.ordersCount(),
+                    safe.completedOrdersCount(),
+                    safe.cancelledOrdersCount(),
+                    safe.totalCommissions()
+            );
+        }
     }
 }

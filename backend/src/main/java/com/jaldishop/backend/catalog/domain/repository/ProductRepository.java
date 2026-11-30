@@ -26,5 +26,7 @@ public interface ProductRepository {
     default Map<UUID, List<String>> findOrderedImageUrlsByProductIds(List<UUID> productIds) {
         return Map.of();
     }
+    default void replaceProductImages(UUID productId, List<String> orderedImageUrls) {
+    }
     void deleteProductAndSafeOrphans(UUID productId, UUID storeId);
 }

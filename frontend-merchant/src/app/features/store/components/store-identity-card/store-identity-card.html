@@ -283,9 +283,16 @@
             }
           </div>
         } @else if (isLoadingCategories()) {
-          <div class="flex items-center gap-2 pt-1 py-1">
-            <span class="w-4 h-4 border-2 border-primary-container border-t-transparent rounded-full animate-spin"></span>
-            <p class="text-xs text-on-surface-variant italic">Cargando rubros comerciales disponibles...</p>
+          <div
+            class="skeleton-container flex flex-wrap gap-2 pt-1"
+            role="status"
+            aria-busy="true"
+            aria-label="Cargando rubros comerciales..."
+          >
+            <span class="sr-only">Cargando rubros comerciales...</span>
+            @for (i of [1, 2, 3, 4]; track i) {
+              <app-skeleton-block variant="pill" widthClass="w-24" heightClass="h-8" />
+            }
           </div>
         } @else {
           <p class="text-xs text-on-surface-variant italic py-1">No se encontraron rubros registrados en el servidor.</p>

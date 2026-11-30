@@ -1,8 +1,17 @@
+@if (isLoading()) {
+  <app-skeleton-card-grid
+    variant="merchant"
+    [count]="6"
+    gridClass="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 font-sans"
+    label="Cargando comerciantes..."
+  />
+} @else {
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 font-sans">
-  @for (merchant of merchants(); track merchant.id) {
+  @for (merchant of merchants(); track merchant.id; let i = $index) {
     <div
       (click)="selectMerchant.emit(merchant)"
-      class="card-interactive p-4 sm:p-5 rounded-3xl bg-surface-container-lowest border border-outline-variant/30 shadow-2xs flex flex-col justify-between gap-4 hover:border-primary/40 cursor-pointer group"
+      [style.--stagger-index]="i"
+      class="card-interactive p-4 sm:p-5 rounded-3xl bg-surface-container-lowest border border-outline-variant/30 shadow-2xs flex flex-col justify-between gap-4 hover:border-primary/40 cursor-pointer group data-enter data-stagger-item cv-auto-card"
     >
       <!-- Top: Avatar + Nombre + Estado + Badge Fiscal -->
       <div class="flex items-start justify-between gap-3">
@@ -22,20 +31,15 @@
 
         <div class="flex flex-col items-end gap-1 shrink-0">
           <span
-            class="w-2.5 h-2.5 rounded-full mt-1"
-            [class.bg-emerald-500]="merchant.status === 'ACTIVE'"
-            [class.bg-rose-500]="merchant.status === 'SUSPENDED'"
-            [title]="merchant.status"
-          ></span>
-          <span
-            class="badge-enter px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider"
-            [class.bg-emerald-500/10]="merchant.phone"
-            [class.text-emerald-700]="merchant.phone"
-            [class.dark:text-emerald-400]="merchant.phone"
-            [class.bg-surface-container-high]="!merchant.phone"
-            [class.text-on-surface-variant]="!merchant.phone"
+            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider"
+            [class.bg-emerald-500/10]="merchant.status === 'ACTIVE'"
+            [class.text-emerald-700]="merchant.status === 'ACTIVE'"
+            [class.dark:text-emerald-400]="merchant.status === 'ACTIVE'"
+            [class.bg-rose-500/10]="merchant.status === 'SUSPENDED'"
+            [class.text-rose-700]="merchant.status === 'SUSPENDED'"
+            [class.dark:text-rose-400]="merchant.status === 'SUSPENDED'"
           >
-            {{ merchant.phone ? 'Verificado' : 'Sin Teléfono' }}
+            {{ merchant.status === 'ACTIVE' ? 'Activo' : 'Suspendido' }}
           </span>
         </div>
       </div>
@@ -56,12 +60,13 @@
 
         @if (merchant.phone) {
           <a
-            [href]="'https://wa.me/' + merchant.phone"
+            [href]="getWhatsAppUrl(merchant.phone)"
             target="_blank"
             rel="noopener noreferrer"
             (click)="$event.stopPropagation()"
             class="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors shrink-0"
             title="Contacto comercial por WhatsApp"
+            [attr.aria-label]="'Contactar por WhatsApp a ' + merchant.fullName"
           >
             <ng-icon name="matChatOutline" class="text-[16px]" />
           </a>
@@ -70,8 +75,9 @@
 
       <!-- Footer: Teléfono y Acciones -->
       <div class="flex items-center justify-between pt-2 border-t border-outline-variant/20 text-xs" (click)="$event.stopPropagation()">
-        <span class="text-on-surface-variant font-mono tabular-nums font-medium">
-          {{ merchant.phone ? '📞 ' + merchant.phone : 'Sin teléfono registrado' }}
+        <span class="inline-flex items-center gap-1.5 text-on-surface-variant font-mono tabular-nums font-medium truncate">
+          <ng-icon name="matCallOutline" class="text-[14px] shrink-0 opacity-75" />
+          <span>{{ merchant.phone || 'Sin teléfono' }}</span>
         </span>
 
         <div class="flex items-center gap-2">
@@ -105,12 +111,33 @@
       </div>
     </div>
   } @empty {
-    <div class="col-span-full py-12 px-4 text-center">
+    <div class="col-span-full py-12 px-4 text-center rounded-3xl bg-surface-container-lowest border border-outline-variant/30">
       <div class="flex flex-col items-center justify-center gap-2 text-on-surface-variant">
-        <ng-icon name="matPersonOutline" class="text-4xl text-on-surface-variant/40" />
-        <p class="text-sm font-bold text-on-surface">No hay comerciantes registrados</p>
-        <p class="text-xs text-on-surface-variant">Los operadores comerciales con rol MERCHANT aparecerán aquí.</p>
+        <ng-icon
+          [name]="hasActiveFilters() ? 'matFilterAltOffOutline' : 'matPersonOutline'"
+          class="text-4xl text-on-surface-variant/40"
+        />
+        <p class="text-sm font-bold text-on-surface">
+          {{ hasActiveFilters() ? 'Sin coincidencias' : 'No hay comerciantes registrados' }}
+        </p>
+        <p class="text-xs text-on-surface-variant">
+          {{
+            hasActiveFilters()
+              ? 'No hay comerciantes que coincidan con la búsqueda o el estado seleccionado.'
+              : 'Los operadores comerciales con rol MERCHANT aparecerán aquí.'
+          }}
+        </p>
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            (click)="clearFilters.emit()"
+            class="mt-2 px-4 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold border border-outline-variant/30 transition-colors cursor-pointer"
+          >
+            Limpiar filtros
+          </button>
+        }
       </div>
     </div>
   }
 </div>
+}

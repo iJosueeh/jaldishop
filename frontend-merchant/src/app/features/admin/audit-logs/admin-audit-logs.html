@@ -83,14 +83,14 @@
         <tbody class="divide-y divide-outline-variant/15 text-xs text-on-surface">
           @if (isLoading() && auditLogs().length === 0) {
             @for (i of [1, 2, 3, 4, 5]; track i) {
-              <tr>
-                <td class="py-3 px-4 pl-6"><div class="h-4 w-28 bg-surface-container-high rounded skeleton-shimmer"></div></td>
-                <td class="py-3 px-4"><div class="h-4 w-36 bg-surface-container-high rounded skeleton-shimmer"></div></td>
-                <td class="py-3 px-4"><div class="h-4 w-32 bg-surface-container-high rounded skeleton-shimmer"></div></td>
-                <td class="py-3 px-4"><div class="h-4 w-24 bg-surface-container-high rounded skeleton-shimmer"></div></td>
-                <td class="py-3 px-4"><div class="h-4 w-20 bg-surface-container-high rounded skeleton-shimmer"></div></td>
-                <td class="py-3 px-4"><div class="h-5 w-16 bg-surface-container-high rounded-full skeleton-shimmer"></div></td>
-                <td class="py-3 px-4 pr-6 text-right"><div class="h-6 w-8 bg-surface-container-high rounded ml-auto skeleton-shimmer"></div></td>
+              <tr class="skeleton-container" [attr.aria-busy]="i === 1 ? 'true' : null" [attr.role]="i === 1 ? 'status' : null">
+                <td class="py-3 px-4 pl-6" aria-hidden="true"><div class="h-4 w-28 bg-surface-container-high rounded skeleton-shimmer"></div></td>
+                <td class="py-3 px-4" aria-hidden="true"><div class="h-4 w-36 bg-surface-container-high rounded skeleton-shimmer"></div></td>
+                <td class="py-3 px-4" aria-hidden="true"><div class="h-4 w-32 bg-surface-container-high rounded skeleton-shimmer"></div></td>
+                <td class="py-3 px-4" aria-hidden="true"><div class="h-4 w-24 bg-surface-container-high rounded skeleton-shimmer"></div></td>
+                <td class="py-3 px-4" aria-hidden="true"><div class="h-4 w-20 bg-surface-container-high rounded skeleton-shimmer"></div></td>
+                <td class="py-3 px-4" aria-hidden="true"><div class="h-5 w-16 bg-surface-container-high rounded-full skeleton-shimmer"></div></td>
+                <td class="py-3 px-4 pr-6 text-right" aria-hidden="true"><div class="h-6 w-8 bg-surface-container-high rounded ml-auto skeleton-shimmer"></div></td>
               </tr>
             }
           } @else if (auditLogs().length === 0) {
@@ -100,8 +100,8 @@
               </td>
             </tr>
           } @else {
-            @for (log of auditLogs(); track log.id) {
-              <tr class="hover:bg-surface-container/30 transition-colors duration-150">
+            @for (log of auditLogs(); track log.id; let i = $index) {
+              <tr class="hover:bg-surface-container/30 transition-colors duration-150 data-enter data-stagger-item cv-auto-row" [style.--stagger-index]="i">
                 <td class="py-3.5 px-4 pl-6 font-mono text-[11px] text-on-surface-variant tabular-nums whitespace-nowrap">
                   {{ log.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}
                 </td>

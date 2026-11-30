@@ -10,6 +10,9 @@
   <app-admin-merchants-filter-bar
     [searchQuery]="adminService.merchantSearchQuery()"
     [selectedStatus]="adminService.merchantStatusFilter()"
+    [totalCount]="totalMerchantsCount()"
+    [activeCount]="activeMerchantsCount()"
+    [suspendedCount]="suspendedMerchantsCount()"
     (searchChange)="onSearchChange($event)"
     (statusChange)="onStatusChange($event)"
   />
@@ -17,18 +20,23 @@
   <!-- Grid de Comerciantes -->
   <app-admin-merchants-grid
     [merchants]="paginatedMerchants()"
+    [isLoading]="adminService.initialLoadingUsers?.() ?? false"
+    [hasActiveFilters]="hasActiveFilters()"
     (selectMerchant)="onSelectMerchant($event)"
     (toggleStatus)="onOpenStatusModal($event)"
+    (clearFilters)="onClearFilters()"
   />
 
   <!-- Paginación Reactiva -->
-  @if (adminService.filteredMerchants().length > pageSize()) {
+  @if (adminService.filteredMerchants().length > 0) {
     <app-pagination
       [currentPage]="currentPage()"
       [totalItems]="adminService.filteredMerchants().length"
       [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions"
       itemLabel="comerciantes"
       (pageChange)="onPageChange($event)"
+      (pageSizeChange)="onPageSizeChange($event)"
     />
   }
 
@@ -46,5 +54,15 @@
     [user]="drawerMerchant()"
     (closeDrawer)="onCloseDrawer()"
     (statusChange)="onDrawerStatusChange($event)"
+    (roleChangeRequest)="onOpenRoleModal($event)"
+  />
+
+  <app-user-role-modal
+    [isOpen]="isRoleModalOpen()"
+    [user]="roleModalUser()"
+    [targetRole]="targetRole()"
+    [action]="roleAction()"
+    (confirm)="onConfirmRoleChange($event)"
+    (cancel)="onCloseRoleModal()"
   />
 </div>

@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, effect, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -13,7 +14,6 @@ import { InventoryFilterBar } from './components/inventory-filter-bar/inventory-
 import { InventoryTable } from './components/inventory-table/inventory-table';
 import { Pagination } from '../../shared/components/pagination/pagination';
 import { InventoryStockDrawer } from './components/inventory-stock-drawer/inventory-stock-drawer';
-import { InventoryThresholdModal } from './components/inventory-threshold-modal/inventory-threshold-modal';
 
 @Component({
   selector: 'app-inventory',
@@ -25,7 +25,6 @@ import { InventoryThresholdModal } from './components/inventory-threshold-modal/
     InventoryTable,
     Pagination,
     InventoryStockDrawer,
-    InventoryThresholdModal,
   ],
   templateUrl: './inventory.html',
   styleUrl: './inventory.css',
@@ -35,15 +34,28 @@ export class Inventory implements OnInit, OnDestroy {
   readonly settingsService = inject(SettingsService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(10);
 
-  readonly selectedVariantForStock = signal<InventoryResponse | null>(null);
+  private readonly selectedStockSnapshot = signal<InventoryResponse | null>(null);
+  readonly selectedVariantForStock = computed<InventoryResponse | null>(() => {
+    const snap = this.selectedStockSnapshot();
+    if (!snap) return null;
+    return this.inventoryService.inventory().find((i) => i.variantId === snap.variantId) ?? snap;
+  });
   readonly isStockDrawerOpen = signal<boolean>(false);
 
-  readonly selectedVariantForThreshold = signal<InventoryResponse | null>(null);
-  readonly isThresholdModalOpen = signal<boolean>(false);
+  constructor() {
+    effect(() => {
+      const total = this.inventoryService.filteredInventory().length;
+      const maxPage = Math.max(1, Math.ceil(total / this.pageSize()));
+      if (this.currentPage() > maxPage) {
+        this.currentPage.set(maxPage);
+      }
+    });
+  }
 
   readonly pagedInventory = computed(() => {
     const items = this.inventoryService.filteredInventory();
@@ -60,11 +72,14 @@ export class Inventory implements OnInit, OnDestroy {
     }
     this.inventoryService.setViewActive(true);
     this.settingsService.loadSettings();
-    this.inventoryService.getStoreInventory().subscribe({
-      error: () => {
-        this.toast.error('No se pudo cargar el inventario de la tienda.');
-      },
-    });
+    this.inventoryService
+      .getStoreInventory()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
+          this.toast.error('No se pudo cargar el inventario de la tienda.');
+        },
+      });
   }
 
   ngOnDestroy(): void {
@@ -72,14 +87,17 @@ export class Inventory implements OnInit, OnDestroy {
   }
 
   onRefresh(): void {
-    this.inventoryService.getStoreInventory(true).subscribe({
-      next: () => {
-        this.toast.success('Inventario sincronizado.');
-      },
-      error: () => {
-        this.toast.error('Error al sincronizar el inventario.');
-      },
-    });
+    this.inventoryService
+      .getStoreInventory(true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toast.success('Inventario sincronizado.');
+        },
+        error: () => {
+          this.toast.error('Error al sincronizar el inventario.');
+        },
+      });
   }
 
   onSearchChange(term: string): void {
@@ -109,38 +127,18 @@ export class Inventory implements OnInit, OnDestroy {
   }
 
   openStockDrawer(item: InventoryResponse): void {
-    this.selectedVariantForStock.set(item);
+    this.selectedStockSnapshot.set(item);
     this.isStockDrawerOpen.set(true);
   }
 
   closeStockDrawer(): void {
     this.isStockDrawerOpen.set(false);
-    this.selectedVariantForStock.set(null);
+    this.selectedStockSnapshot.set(null);
   }
 
   onStockSaved(item: InventoryResponse): void {
     this.toast.success(
       `Stock físico actualizado a ${item.physicalQuantity ?? 0} unidades.`,
     );
-  }
-
-  openThresholdModal(item: InventoryResponse): void {
-    this.selectedVariantForThreshold.set(item);
-    this.isThresholdModalOpen.set(true);
-  }
-
-  closeThresholdModal(): void {
-    this.isThresholdModalOpen.set(false);
-    this.selectedVariantForThreshold.set(null);
-  }
-
-  onThresholdSaved(item: InventoryResponse): void {
-    if (item.lowStockThreshold !== null) {
-      this.toast.success(
-        `Umbral de stock bajo actualizado a ${item.lowStockThreshold} unidades.`,
-      );
-    } else {
-      this.toast.success('Alerta de stock bajo desactivada.');
-    }
   }
 }

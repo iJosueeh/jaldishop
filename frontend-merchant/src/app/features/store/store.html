@@ -75,7 +75,36 @@
   }
 
   <!-- 2. Grilla Principal en 2 Columnas (8/12 Formulario + 4/12 Vista Previa) -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 w-full items-start">
+  @if (storeService.initialLoading?.() ?? (storeService.isLoading() && !storeService.currentStore())) {
+    <div
+      class="skeleton-container grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 w-full items-start"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando configuración de tienda..."
+    >
+      <span class="sr-only">Cargando configuración de tienda...</span>
+      <div class="lg:col-span-8 flex flex-col gap-5 sm:gap-6" aria-hidden="true">
+        <div class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 space-y-4">
+          <app-skeleton-block widthClass="w-44" heightClass="h-5" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-11" roundedClass="rounded-xl" />
+            <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-11" roundedClass="rounded-xl" />
+          </div>
+          <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-24" roundedClass="rounded-xl" />
+        </div>
+        <div class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 space-y-4">
+          <app-skeleton-block widthClass="w-40" heightClass="h-5" />
+          <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-16" roundedClass="rounded-xl" />
+        </div>
+      </div>
+      <div class="lg:col-span-4 p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 space-y-4" aria-hidden="true">
+        <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-36" roundedClass="rounded-xl" />
+        <app-skeleton-block widthClass="w-3/4" heightClass="h-5" />
+        <app-skeleton-block widthClass="w-1/2" heightClass="h-4" />
+      </div>
+    </div>
+  } @else {
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 w-full items-start data-enter">
     <!-- Columna Izquierda (8/12): Secciones de Formulario y Configuración -->
     <div class="lg:col-span-8 flex flex-col gap-5 sm:gap-6">
       <!-- Tarjeta 1: Identidad & Datos Comerciales -->
@@ -117,6 +146,7 @@
       />
     </div>
   </div>
+  }
 
   <!-- Modal de Confirmación / Manejo de Conflicto 409 para Eliminación / Desactivación -->
   <app-destructive-action-modal

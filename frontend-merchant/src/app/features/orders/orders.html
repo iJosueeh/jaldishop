@@ -42,9 +42,10 @@
   />
 
   <!-- 5. Área de Pedidos / Comandas Modulares con Skeletons y Estados Vacíos -->
+  @let isInitialLoading = orderService.initialLoading?.() ?? orderService.isLoading();
   <app-orders-grid
     [orders]="paginatedOrders()"
-    [isLoading]="orderService.isLoading()"
+    [isLoading]="isInitialLoading"
     [isEmptyOrders]="orderService.isEmptyOrders()"
     [isFilterEmpty]="orderService.isFilterEmpty()"
     [isSearchEmpty]="orderService.isSearchEmpty()"
@@ -61,7 +62,7 @@
   />
 
   <!-- 6. Paginación del Servidor / Resumen de Turno -->
-  @if (!orderService.isLoading() && orderService.totalElements() > orderService.pageSize()) {
+  @if (!isInitialLoading && orderService.totalElements() > orderService.pageSize()) {
     <app-pagination
       [currentPage]="currentPageUI()"
       [totalItems]="orderService.totalElements()"
@@ -98,13 +99,7 @@
     (cancel)="onDismissCancel()"
   />
 
-  <!-- 9. Modal de Creación Manual de Pedidos / Comanda Directa -->
-  <app-create-order-modal
-    [isOpen]="orderService.isCreateModalOpen()"
-    (closeModal)="orderService.closeCreateModal()"
-  />
-
-  <!-- 10. Modal de Impresión Térmica ASCII (80mm / 58mm) -->
+  <!-- 9. Modal de Impresión Térmica ASCII (80mm / 58mm) -->
   <app-thermal-ticket-modal
     [isOpen]="isTicketModalOpen()"
     [order]="ticketOrder()"

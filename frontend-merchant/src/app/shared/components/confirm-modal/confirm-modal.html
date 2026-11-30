@@ -15,8 +15,9 @@
       <!-- Botón de Cerrar Superior (X) -->
       <button
         type="button"
+        [disabled]="isLoading()"
         (click)="onCancel()"
-        class="absolute top-4 right-4 p-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+        class="absolute top-4 right-4 p-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         aria-label="Cerrar modal"
       >
         <ng-icon name="matCloseOutline" class="text-[20px]" />
@@ -56,16 +57,19 @@
       <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-outline-variant/20">
         <button
           type="button"
+          [attr.autofocus]="isDanger() ? '' : null"
+          [disabled]="isLoading()"
           (click)="onCancel()"
-          class="btn-tactile px-4 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer"
+          class="btn-tactile px-4 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {{ cancelText() }}
         </button>
 
         <button
           type="button"
+          [disabled]="isLoading()"
           (click)="onConfirm()"
-          class="btn-tactile px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+          class="btn-tactile inline-flex items-center justify-center gap-2 min-w-[110px] px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           [class.bg-rose-600]="isDanger()"
           [class.text-white]="isDanger()"
           [class.hover:bg-rose-700]="isDanger()"
@@ -73,7 +77,12 @@
           [class.text-on-primary]="!isDanger()"
           [class.hover:bg-primary/90]="!isDanger()"
         >
-          {{ confirmText() }}
+          @if (isLoading()) {
+            <span class="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
+            <span>Procesando...</span>
+          } @else {
+            {{ confirmText() }}
+          }
         </button>
       </div>
     </div>

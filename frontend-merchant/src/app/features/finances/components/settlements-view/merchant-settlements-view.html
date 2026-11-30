@@ -1,0 +1,49 @@
+<div class="flex flex-col gap-6">
+  @if (error() && !summary()) {
+    <div class="p-6 rounded-2xl bg-destructive/10 border border-destructive/20 flex flex-col items-center text-center gap-3">
+      <div class="w-12 h-12 rounded-full bg-destructive/20 text-destructive flex items-center justify-center">
+        <ng-icon name="matErrorOutline" class="text-2xl" />
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-foreground">Error al cargar liquidaciones</h3>
+        <p class="text-sm text-muted-foreground mt-1">{{ error() }}</p>
+      </div>
+      <button
+        type="button"
+        (click)="retry()"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-destructive text-destructive-foreground font-semibold text-xs hover:bg-destructive/90 transition-colors cursor-pointer"
+      >
+        <ng-icon name="matRefreshOutline" class="text-base" />
+        <span>Reintentar</span>
+      </button>
+    </div>
+  }
+
+  @if (initialLoading() && !summary()) {
+    <div
+      class="skeleton-container flex flex-col gap-6"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando saldo y liquidaciones..."
+    >
+      <span class="sr-only">Cargando saldo y liquidaciones...</span>
+      <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-52" roundedClass="rounded-2xl" />
+      <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-64" roundedClass="rounded-2xl" />
+      <app-skeleton-block variant="rect" widthClass="w-full" heightClass="h-64" roundedClass="rounded-2xl" />
+    </div>
+  } @else {
+    <div class="flex flex-col gap-6 data-enter">
+      <!-- 1. Tarjeta de Saldo Disponible & Cuenta Destino -->
+      <app-settlement-card
+        (openRequestModal)="openRequestModal.emit()"
+        (openConfigDestination)="openConfigDestination.emit()"
+      />
+
+      <!-- 2. Historial de Lotes / Liquidaciones -->
+      <app-payout-batches-table />
+
+      <!-- 3. Comprobantes SUNAT -->
+      <app-fiscal-receipts-table />
+    </div>
+  }
+</div>

@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { CustomerService } from '../../core/services/customer.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -22,13 +23,16 @@ import { Pagination } from '../../shared/components/pagination/pagination';
   templateUrl: './customers.html',
   styleUrl: './customers.css',
 })
-export class Customers implements OnInit {
+export class Customers implements OnInit, OnDestroy {
   readonly customerService = inject(CustomerService);
   private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly activeTab = computed(() => this.customerService.activeFilter());
   readonly searchQuery = computed(() => this.customerService.searchQuery());
-  readonly isLoading = computed(() => this.customerService.isLoading());
+  readonly isLoading = computed(
+    () => this.customerService.initialLoading?.() ?? this.customerService.isLoading(),
+  );
   readonly kpis = computed(() => this.customerService.kpis());
 
   readonly rawCustomers = computed(() => this.customerService.customers());
@@ -48,6 +52,15 @@ export class Customers implements OnInit {
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(10);
 
+  constructor() {
+    effect(() => {
+      const maxPage = Math.max(1, Math.ceil(this.filteredCustomers().length / this.pageSize()));
+      if (this.currentPage() > maxPage) {
+        this.currentPage.set(maxPage);
+      }
+    });
+  }
+
   readonly paginatedCustomers = computed(() => {
     const list = this.filteredCustomers();
     const start = (this.currentPage() - 1) * this.pageSize();
@@ -55,11 +68,19 @@ export class Customers implements OnInit {
   });
 
   ngOnInit(): void {
-    this.customerService.loadCustomers().subscribe({
-      error: () => {
-        this.toastService.error('Error al cargar la lista de clientes.');
-      },
-    });
+    this.customerService.setViewActive?.(true);
+    this.customerService
+      .loadCustomers()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
+          this.toastService.error('Error al cargar la lista de clientes.');
+        },
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.customerService.setViewActive?.(false);
   }
 
   onTabChange(tab: CustomerFilterTab): void {

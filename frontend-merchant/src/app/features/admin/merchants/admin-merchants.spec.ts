@@ -93,5 +93,13 @@ describe('AdminMerchants', () => {
 
     component.onPageChange(2);
     expect(component.currentPage()).toBe(2);
+
+    component.onPageSizeChange(18);
+    expect(component.pageSize()).toBe(18);
+    expect(component.currentPage()).toBe(1);
+
+    component.onClearFilters();
+    expect(adminServiceMock.setMerchantSearchQuery).toHaveBeenCalledWith('');
+    expect(adminServiceMock.setMerchantStatusFilter).toHaveBeenCalledWith('ALL');
   });
 });

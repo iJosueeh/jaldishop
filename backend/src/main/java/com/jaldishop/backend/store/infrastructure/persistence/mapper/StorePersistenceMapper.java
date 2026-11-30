@@ -32,7 +32,9 @@ public class StorePersistenceMapper {
                 entity.getAddress(),
                 entity.getAddressReference(),
                 entity.getLatitude(),
-                entity.getLongitude()
+                entity.getLongitude(),
+                entity.getLocationAccuracyMeters(),
+                entity.getLocationSource()
         );
         DeliveryConfiguration deliveryConfig = DeliveryConfiguration.of(
                 entity.isPickupEnabled(),
@@ -122,6 +124,8 @@ public class StorePersistenceMapper {
         entity.setTaxRegime(domain.getTaxRegime() != null ? domain.getTaxRegime().name() : "RUS");
         entity.setCanIssueInvoices(domain.isCanIssueInvoices());
         entity.setSunatTermsAcceptedAt(domain.getSunatTermsAcceptedAt());
+        entity.setLocationAccuracyMeters(domain.getLocationAccuracyMeters());
+        entity.setLocationSource(domain.getLocationSource());
         return entity;
     }
 

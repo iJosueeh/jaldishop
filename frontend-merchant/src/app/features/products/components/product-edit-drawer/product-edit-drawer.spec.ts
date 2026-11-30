@@ -409,6 +409,26 @@ describe('ProductEditDrawer', () => {
     expect(component.images()[0].isPrimary).toBe(true);
   });
 
+  it('debe normalizar images cuando el backend devuelve un arreglo de URLs (string[])', () => {
+    const productWithStringImages = {
+      ...mockProduct,
+      imageUrl: 'https://res.cloudinary.com/demo/image/upload/portada.jpg',
+      images: [
+        'https://res.cloudinary.com/demo/image/upload/portada.jpg',
+        'https://res.cloudinary.com/demo/image/upload/detalle-2.jpg',
+      ] as unknown as Product['images'],
+    };
+    fixture.componentRef.setInput('product', productWithStringImages);
+    fixture.detectChanges();
+
+    expect(component.images().length).toBe(2);
+    expect(component.images()[0].imageUrl).toBe('https://res.cloudinary.com/demo/image/upload/portada.jpg');
+    expect(component.images()[0].isPrimary).toBe(true);
+    expect(component.images()[1].imageUrl).toBe('https://res.cloudinary.com/demo/image/upload/detalle-2.jpg');
+    expect(component.images()[1].isPrimary).toBe(false);
+    expect(component.images()[1].position).toBe(1);
+  });
+
   it('debe validar newVariantInitialStock al crear nueva variante con tracksInventory=true', () => {
     component.toggleAddVariant();
     component.newVariantName.set('Porción Familiar');

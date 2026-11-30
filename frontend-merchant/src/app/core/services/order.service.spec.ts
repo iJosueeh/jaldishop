@@ -2091,5 +2091,264 @@ describe('OrderService', () => {
       const newReq = httpMock.expectOne((r) => r.url.endsWith('/orders'));
       newReq.flush(mockPageResponse);
     });
+
+    it('debe retroceder a page - 1 cuando una mutación vacía la página filtrada > 0', () => {
+      service.activeTab.set('CONFIRMED');
+      service.loadOrders(1, 10, 'CONFIRMED', 'store-123').subscribe();
+      const listReq = httpMock.expectOne((r) => r.url.endsWith('/orders'));
+      listReq.flush({
+        ...mockPageResponse,
+        page: 1,
+        totalElements: 11,
+        totalPages: 2,
+        content: [
+          {
+            ...mockPageResponse.content[0],
+            id: 'ord-p2',
+            status: 'CONFIRMED',
+          },
+        ],
+      });
+
+      expect(service.currentPage()).toBe(1);
+      expect(service.orders().length).toBe(1);
+
+      service.updateOrderStatus('ord-p2', 'IN_PREPARATION', 'store-123').subscribe();
+      const patchReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-p2/status`,
+      );
+      patchReq.flush({
+        ...mockDetailResponse,
+        id: 'ord-p2',
+        status: 'IN_PREPARATION',
+      });
+
+      expect(service.currentPage()).toBe(0);
+      const reloadReq = httpMock.expectOne(
+        (r) => r.url.endsWith('/orders') && r.params.get('page') === '0',
+      );
+      reloadReq.flush({ ...mockPageResponse, page: 0, content: [] });
+    });
+  });
+
+  describe('Caché SWR y Actualización en Vivo del Drawer de Detalle', () => {
+    const baseSummaryOrder: MerchantOrder = {
+      id: 'ord-1039',
+      orderNumber: '#PED-1039',
+      customerName: 'Valeria Ramos',
+      deliveryMode: 'DELIVERY',
+      deliveryTimeLabel: '12:00 - 13:00',
+      isUrgent: false,
+      status: 'IN_PREPARATION',
+      totalAmount: 58.0,
+      items: [],
+      createdAt: '2026-10-31T12:00:00Z',
+    };
+
+    it('debe abrir el drawer desde detailCache sin skeleton ni petición HTTP repetida cuando está vigente', () => {
+      service.openDrawer(baseSummaryOrder);
+      expect(service.isDetailLoading()).toBe(true);
+
+      const firstReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`,
+      );
+      firstReq.flush(mockDetailResponse);
+      expect(service.isDetailLoading()).toBe(false);
+
+      service.closeDrawer();
+
+      // Segunda apertura: hit de caché inmediato, sin skeleton ni HTTP
+      service.openDrawer(baseSummaryOrder);
+      expect(service.isDrawerOpen()).toBe(true);
+      expect(service.isDetailLoading()).toBe(false);
+      expect(service.isDetailRefreshing()).toBe(false);
+      expect(service.selectedOrderDetail()?.id).toBe('ord-1039');
+      expect(service.selectedOrderDetail()?.customerName).toBe('Valeria Ramos');
+      httpMock.expectNone(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`);
+    });
+
+    it('debe mostrar caché inmediata y refrescar en segundo plano (SWR) cuando outdated === true', () => {
+      service.openDrawer(baseSummaryOrder);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush(mockDetailResponse);
+      service.closeDrawer();
+
+      // Invalidar caché mientras el drawer está cerrado
+      invalidationBus.dispatchCacheInvalidated({ module: 'ORDERS', storeId: 'store-123' });
+      httpMock.expectOne((r) => r.url.endsWith('/orders')).flush(mockPageResponse);
+
+      // Reabrir: muestra detalle previo al instante (sin skeleton) y dispara silent GET
+      service.openDrawer(baseSummaryOrder);
+      expect(service.isDetailLoading()).toBe(false);
+      expect(service.isDetailRefreshing()).toBe(true);
+      expect(service.selectedOrderDetail()?.id).toBe('ord-1039');
+
+      const swrReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`,
+      );
+      swrReq.flush({
+        ...mockDetailResponse,
+        status: 'READY',
+        customerName: 'Valeria Ramos Actualizada',
+      });
+
+      expect(service.isDetailRefreshing()).toBe(false);
+      expect(service.selectedOrderDetail()?.status).toBe('READY');
+      expect(service.selectedOrderDetail()?.customerName).toBe('Valeria Ramos Actualizada');
+    });
+
+    it('debe refrescar en vivo el drawer abierto al recibir ORDER_STATUS_CHANGED (orderMutated$) o reconnected$', () => {
+      const stompService = TestBed.inject(StompService);
+
+      service.openDrawer(baseSummaryOrder);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush(mockDetailResponse);
+
+      let mutatedOrderId: string | undefined;
+      service.orderMutated$.subscribe((e) => (mutatedOrderId = e.orderId));
+
+      // 1. Evento STOMP para el pedido actualmente abierto en el drawer
+      (stompService as any).orderStatusChangedSubject.next({
+        eventId: 'evt-live-1',
+        eventType: 'ORDER_STATUS_CHANGED',
+        storeId: 'store-123',
+        orderId: 'ord-1039',
+        orderNumber: '#PED-1039',
+        previousStatus: 'IN_PREPARATION',
+        newStatus: 'READY',
+        occurredAt: new Date().toISOString(),
+      });
+
+      expect(mutatedOrderId).toBe('ord-1039');
+      expect(service.isDetailLoading()).toBe(false);
+      expect(service.isDetailRefreshing()).toBe(true);
+
+      // Recarga coalescida del listado + recarga silenciosa del detalle abierto
+      httpMock.expectOne((r) => r.url.endsWith('/orders')).flush(mockPageResponse);
+      const liveReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`,
+      );
+      liveReq.flush({ ...mockDetailResponse, status: 'READY' });
+      expect(service.isDetailRefreshing()).toBe(false);
+      expect(service.selectedOrderDetail()?.status).toBe('READY');
+
+      // 2. Reconexión STOMP con el drawer abierto
+      (stompService as any).reconnectedSubject.next();
+      expect(service.isDetailRefreshing()).toBe(true);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush({ ...mockDetailResponse, status: 'COMPLETED' });
+      // Puede disparar reload coalescido o diferido según ventana COALESCE_WINDOW_MS
+      httpMock.match((r) => r.url.endsWith('/orders')).forEach((r) => r.flush(mockPageResponse));
+
+      expect(service.isDetailRefreshing()).toBe(false);
+      expect(service.selectedOrderDetail()?.status).toBe('COMPLETED');
+    });
+
+    it('debe descartar respuestas fuera de orden si activeDetailOrderId cambia o se cierra el drawer', () => {
+      service.openDrawer(baseSummaryOrder);
+      const reqA = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`,
+      );
+
+      // Usuario cambia rápidamente a otro pedido antes de que responda reqA
+      service.openDrawer({
+        ...baseSummaryOrder,
+        id: 'ord-2000',
+        orderNumber: '#PED-2000',
+        customerName: 'Carlos B',
+      });
+      const reqB = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-2000`,
+      );
+      reqB.flush({ ...mockDetailResponse, id: 'ord-2000', customerName: 'Carlos B' });
+
+      // Llega tarde reqA -> debe descartarse
+      reqA.flush({ ...mockDetailResponse, id: 'ord-1039', customerName: 'Tardío A' });
+      expect(service.selectedOrderDetail()?.id).toBe('ord-2000');
+      expect(service.selectedOrderDetail()?.customerName).toBe('Carlos B');
+
+      // Invalidar y disparar SWR, luego cerrar drawer antes de que responda
+      invalidationBus.dispatchCacheInvalidated({ module: 'ORDERS', storeId: 'store-123' });
+      httpMock.expectOne((r) => r.url.endsWith('/orders')).flush(mockPageResponse);
+      const swrReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-2000`,
+      );
+      service.closeDrawer();
+      swrReq.flush({ ...mockDetailResponse, id: 'ord-2000', customerName: 'Post-Cierre' });
+
+      expect(service.isDrawerOpen()).toBe(false);
+      expect(service.selectedOrderDetail()).toBeNull();
+      expect(service.isDetailRefreshing()).toBe(false);
+    });
+
+    it('no debe secuestrar el drawer abierto cuando verifyOrderStatus consulta otro pedido', () => {
+      service.openDrawer(baseSummaryOrder);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush(mockDetailResponse);
+
+      service.verifyOrderStatus('ord-otro', 'store-123').subscribe();
+      const verifyReq = httpMock.expectOne(
+        `${environment.apiUrl}/merchants/stores/store-123/orders/ord-otro`,
+      );
+      expect(service.isDetailLoading()).toBe(false);
+      verifyReq.flush({ ...mockDetailResponse, id: 'ord-otro', customerName: 'Otro Pedido' });
+
+      expect(service.selectedOrderDetail()?.id).toBe('ord-1039');
+    });
+
+    it('debe limpiar detailCache en clearCache() y al cambiar de storeId', () => {
+      service.openDrawer(baseSummaryOrder);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush(mockDetailResponse);
+      service.closeDrawer();
+
+      // 1. Limpieza por clearCache()
+      service.clearCache();
+      service.openDrawer(baseSummaryOrder);
+      expect(service.isDetailLoading()).toBe(true);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-123/orders/ord-1039`)
+        .flush(mockDetailResponse);
+      service.closeDrawer();
+
+      // 2. Limpieza al cambiar de tienda
+      storeService.currentStore.set({ id: 'store-999', name: 'Tienda Nueva' } as any);
+      service.openDrawer(baseSummaryOrder);
+      expect(service.isDetailLoading()).toBe(true);
+      httpMock
+        .expectOne(`${environment.apiUrl}/merchants/stores/store-999/orders/ord-1039`)
+        .flush({ ...mockDetailResponse, storeId: 'store-999' });
+    });
+
+    it('debe cachear getOrderReceipt por orderId sin repetir HTTP y limpiar en clearCache() o cambio de storeId', () => {
+      const mockReceipt = { id: 'rec-1', fullNumber: 'B001-0001' } as any;
+      let firstResult: any;
+      let secondResult: any;
+
+      service.getOrderReceipt('ord-1039').subscribe((r) => (firstResult = r));
+      const req1 = httpMock.expectOne(`${environment.apiUrl}/orders/ord-1039/receipt`);
+      req1.flush(mockReceipt);
+      expect(firstResult?.fullNumber).toBe('B001-0001');
+
+      // Segunda llamada: hit de caché sin HTTP
+      service.getOrderReceipt('ord-1039').subscribe((r) => (secondResult = r));
+      httpMock.expectNone(`${environment.apiUrl}/orders/ord-1039/receipt`);
+      expect(secondResult?.fullNumber).toBe('B001-0001');
+
+      // clearCache limpia receiptCache
+      service.clearCache();
+      service.getOrderReceipt('ord-1039').subscribe();
+      httpMock.expectOne(`${environment.apiUrl}/orders/ord-1039/receipt`).flush(mockReceipt);
+
+      // Cambio de storeId limpia receiptCache
+      storeService.currentStore.set({ id: 'store-999', name: 'Tienda Nueva' } as any);
+      service.getOrderReceipt('ord-1039').subscribe();
+      httpMock.expectOne(`${environment.apiUrl}/orders/ord-1039/receipt`).flush(mockReceipt);
+    });
   });
 });

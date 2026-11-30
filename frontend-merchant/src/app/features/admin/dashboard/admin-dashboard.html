@@ -60,12 +60,13 @@
   <app-admin-dashboard-kpis
     [metrics]="adminService.metrics()"
     [analytics]="adminService.analyticsSummary()"
+    [isLoading]="(adminService.initialLoadingUsers?.() ?? false) || (adminService.initialLoadingStores?.() ?? false)"
   />
 
   <!-- Monitor de Salud & Operatividad del Sistema -->
   <app-admin-platform-health
     [metrics]="adminService.metrics()"
-    [isLoading]="adminService.isLoadingStores() || adminService.isLoadingUsers()"
+    [isLoading]="(adminService.initialLoadingStores?.() ?? false) || (adminService.initialLoadingUsers?.() ?? false)"
     (filterSuspended)="onFilterSuspendedStores()"
   />
 
@@ -87,6 +88,16 @@
     [user]="drawerUser()"
     (closeDrawer)="onCloseUserDrawer()"
     (statusChange)="onUserDrawerStatusChange($event)"
+    (roleChangeRequest)="onOpenRoleModal($event)"
+  />
+
+  <app-user-role-modal
+    [isOpen]="isRoleModalOpen()"
+    [user]="roleModalUser()"
+    [targetRole]="targetRole()"
+    [action]="roleAction()"
+    (confirm)="onConfirmRoleChange($event)"
+    (cancel)="onCloseRoleModal()"
   />
 
   <!-- Ficha 360 Lateral para Tienda (Drawer) -->

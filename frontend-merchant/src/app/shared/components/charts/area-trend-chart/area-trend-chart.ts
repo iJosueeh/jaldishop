@@ -36,6 +36,8 @@ export interface AreaTrendDataPoint {
 export class AreaTrendChartComponent {
   readonly data = input<AreaTrendDataPoint[]>([]);
   readonly currencyPrefix = input<string>('S/ ');
+  readonly primaryLabel = input<string>('GMV Bruto');
+  readonly secondaryLabel = input<string>('Ingreso Plataforma');
 
   readonly categories = computed(() => this.data().map((d) => d.date));
 
@@ -45,7 +47,7 @@ export class AreaTrendChartComponent {
 
     const seriesList: ApexAxisChartSeries = [
       {
-        name: 'GMV Bruto',
+        name: this.primaryLabel(),
         data: d.map((item) => item.gmv),
         color: '#4f46e5', // indigo-600
       },
@@ -53,7 +55,7 @@ export class AreaTrendChartComponent {
 
     if (d.some((item) => item.inflow !== undefined)) {
       seriesList.push({
-        name: 'Ingreso Plataforma',
+        name: this.secondaryLabel(),
         data: d.map((item) => item.inflow ?? 0),
         color: '#10b981', // emerald-500
       });
@@ -62,18 +64,21 @@ export class AreaTrendChartComponent {
     return seriesList;
   });
 
-  readonly chartOptions = computed<ApexChart>(() => ({
-    type: 'area',
-    height: 260,
-    fontFamily: 'inherit',
-    toolbar: { show: false },
-    animations: {
-      enabled: true,
-      speed: 350,
-      animateGradually: { enabled: true },
-    },
-    background: 'transparent',
-  }));
+  readonly chartOptions = computed<ApexChart>(() => {
+    const isDense = this.data().length > 31;
+    return {
+      type: 'area',
+      height: 260,
+      fontFamily: 'inherit',
+      toolbar: { show: false },
+      animations: {
+        enabled: true,
+        speed: isDense ? 220 : 350,
+        animateGradually: { enabled: !isDense },
+      },
+      background: 'transparent',
+    };
+  });
 
   readonly strokeOptions = computed<ApexStroke>(() => ({
     curve: 'smooth',

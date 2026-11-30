@@ -32,6 +32,7 @@ export interface ThermalTicketOrderData {
   receiptTypeCode?: string;
   receiptTypeName?: string;
   receiptFullNumber?: string;
+  receiptIssuedAt?: string;
   customerDocType?: string;
   customerDocNumber?: string;
   taxableAmount?: number;
@@ -94,6 +95,16 @@ export function wrapText(text: string, maxWidth: number): string[] {
   return lines;
 }
 
+function isSunatComprobante(order: ThermalTicketOrderData): boolean {
+  return order.receiptTypeCode === '01' || order.receiptTypeCode === '03';
+}
+
+function formatReceiptIssuedAt(isoString: string): string {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return isoString;
+  return d.toISOString().slice(0, 16).replace('T', ' ');
+}
+
 /**
  * Genera el texto ASCII formateado de una comanda térmica monospaciada.
  * Ancho estándar 80mm: 42 columnas | 58mm: 32 columnas.
@@ -105,6 +116,9 @@ export function generateAsciiTicket(
 ): string {
   const w = widthCols;
   const lines: string[] = [];
+  const hasReceipt = Boolean(order.receiptFullNumber);
+  const isSunat = hasReceipt && isSunatComprobante(order);
+  const isNotaVenta = hasReceipt && order.receiptTypeCode === '00';
 
   // Encabezado
   lines.push(divider('=', w));
@@ -116,9 +130,14 @@ export function generateAsciiTicket(
     lines.push(centerText(`${docLabel}: ${order.emitterTaxIdNumber}${regimeTag}`, w));
   }
   if (order.receiptFullNumber) {
-    const docTitle = (order.receiptTypeName || 'COMPROBANTE DE PAGO').toUpperCase();
-    lines.push(centerText(`${docTitle}`, w));
-    lines.push(centerText(`${order.receiptFullNumber} (Ref ${order.orderNumber})`, w));
+    const docTitle = isNotaVenta
+      ? 'NOTA DE VENTA'
+      : (order.receiptTypeName || 'COMPROBANTE DE PAGO').toUpperCase();
+    lines.push(centerText(docTitle, w));
+    lines.push(centerText(order.receiptFullNumber, w));
+    if (isNotaVenta) {
+      lines.push(centerText('SIN VALOR TRIBUTARIO SUNAT', w));
+    }
   } else {
     lines.push(centerText(`COMANDA OPERATIVA ${order.orderNumber}`, w));
   }
@@ -127,7 +146,12 @@ export function generateAsciiTicket(
   // Metadatos operativos
   const dateStr = order.serviceDate || new Date().toISOString().slice(0, 10);
   const timeStr = order.scheduledTime || order.serviceStartTime || '';
-  const dateTimeStr = timeStr ? `${dateStr} ${timeStr}` : dateStr;
+  const dateTimeStr =
+    hasReceipt && order.receiptIssuedAt
+      ? formatReceiptIssuedAt(order.receiptIssuedAt)
+      : timeStr
+        ? `${dateStr} ${timeStr}`
+        : dateStr;
   const channelStr = order.channelLabel || order.channel || 'DIRECTO';
 
   const paymentStr = order.paymentMethod === 'MERCADO_PAGO'
@@ -136,6 +160,9 @@ export function generateAsciiTicket(
 
   lines.push(padBetween(`Fecha: ${dateTimeStr}`, `Canal: ${channelStr}`, w));
   lines.push(padBetween(`Entrega: ${order.deliveryMode}`, `Pago: ${paymentStr}`, w));
+  if (hasReceipt) {
+    lines.push(`Ref. Pedido: ${order.orderNumber}`);
+  }
   lines.push(`Cliente: ${order.customerName}`);
   if (order.customerDocNumber) {
     lines.push(`${order.customerDocType || 'Doc'}: ${order.customerDocNumber}`);
@@ -191,7 +218,7 @@ export function generateAsciiTicket(
   if (order.deliveryFee != null && order.deliveryFee > 0) {
     lines.push(padBetween('Costo delivery:', `S/ ${order.deliveryFee.toFixed(2)}`, w));
   }
-  if (order.igvRate != null) {
+  if (order.igvRate != null && (!hasReceipt || isSunat)) {
     if (order.igvRate === 0) {
       const base = order.taxableAmount ?? order.totalAmount;
       lines.push(padBetween('OP. NRUS / EXON.:', `S/ ${base.toFixed(2)}`, w));
@@ -215,7 +242,12 @@ export function generateAsciiTicket(
 
   // Pie de comanda
   lines.push(divider('=', w));
-  lines.push(centerText('*** FIN DE COMANDA ***', w));
+  const footerText = isSunat
+    ? 'REPRESENTACION IMPRESA'
+    : isNotaVenta
+      ? 'DOC. INTERNO - NO VALIDO CRED. FISCAL'
+      : '*** FIN DE COMANDA ***';
+  lines.push(centerText(footerText, w));
   lines.push('\n\n'); // Espacio de avance para corte de papel
 
   return lines.join('\n');

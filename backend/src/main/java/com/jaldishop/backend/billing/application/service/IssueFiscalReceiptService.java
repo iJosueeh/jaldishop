@@ -181,11 +181,48 @@ public class IssueFiscalReceiptService {
 
     @Transactional(readOnly = true)
     public List<FiscalReceiptResponse> listByStore(UUID storeId) {
-        return jdbcTemplate.query(
-                "SELECT * FROM fiscal_receipts WHERE store_id = ? ORDER BY issued_at DESC LIMIT 100",
-                RECEIPT_ROW_MAPPER,
-                storeId
-        );
+        return listByStorePage(storeId, 0, 100, null).items();
+    }
+
+    public com.jaldishop.backend.billing.web.dto.BillingPageResponse<FiscalReceiptResponse> listByStorePage(
+            UUID storeId,
+            int page,
+            int size,
+            String documentTypeCode
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        int offset = safePage * safeSize;
+        String cleanType = (documentTypeCode != null && !documentTypeCode.isBlank()) ? documentTypeCode.trim() : null;
+
+        Long total = cleanType == null
+                ? jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fiscal_receipts WHERE store_id = ?", Long.class, storeId)
+                : jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM fiscal_receipts WHERE store_id = ? AND document_type_code = ?",
+                        Long.class,
+                        storeId,
+                        cleanType
+                );
+        long totalElements = total != null ? total : 0L;
+
+        List<FiscalReceiptResponse> items = cleanType == null
+                ? jdbcTemplate.query(
+                        "SELECT * FROM fiscal_receipts WHERE store_id = ? ORDER BY issued_at DESC LIMIT ? OFFSET ?",
+                        RECEIPT_ROW_MAPPER,
+                        storeId,
+                        safeSize,
+                        offset
+                )
+                : jdbcTemplate.query(
+                        "SELECT * FROM fiscal_receipts WHERE store_id = ? AND document_type_code = ? ORDER BY issued_at DESC LIMIT ? OFFSET ?",
+                        RECEIPT_ROW_MAPPER,
+                        storeId,
+                        cleanType,
+                        safeSize,
+                        offset
+                );
+
+        return com.jaldishop.backend.billing.web.dto.BillingPageResponse.of(items, safePage, safeSize, totalElements);
     }
 
     public FiscalDocumentType resolveDocumentType(Store store, String requestedReceiptType, String customerDocNumber) {

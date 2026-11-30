@@ -114,6 +114,7 @@ export class ProductCard {
     if (p.hasStockIssue) {
       return {
         isOutOfStock: true,
+        isLowStock: false,
         isControlled: true,
         label: 'Agotado',
         detail: p.stockIssueMessage || 'Sin existencias en tienda',
@@ -124,17 +125,40 @@ export class ProductCard {
       (p.variants && p.variants.some((v) => v.tracksInventory)) || p.stockCount !== undefined;
 
     if (tracksStock) {
+      // Si el catálogo aún no ha sido hidratado con inventario, evitar asumir 0 ("Agotado")
+      if (p.stockCount == null && p.preparedCount == null) {
+        return {
+          isOutOfStock: false,
+          isLowStock: false,
+          isControlled: true,
+          label: 'Con stock',
+          detail: 'Inventario con seguimiento activo',
+        };
+      }
+
       const qty = p.stockCount ?? p.preparedCount ?? 0;
       if (qty <= 0) {
         return {
           isOutOfStock: true,
+          isLowStock: false,
           isControlled: true,
           label: 'Agotado',
           detail: 'Sin existencias en tienda',
         };
       }
+      if (p.isLowStock) {
+        return {
+          isOutOfStock: false,
+          isLowStock: true,
+          isControlled: true,
+          label: `${qty} disponibles · Stock bajo`,
+          detail: 'Por debajo del umbral de alerta',
+          count: qty,
+        };
+      }
       return {
         isOutOfStock: false,
+        isLowStock: false,
         isControlled: true,
         label: `${qty} disponibles`,
         detail: 'Existencias físicas en tienda',
@@ -145,6 +169,7 @@ export class ProductCard {
     if (p.quotaToday && p.quotaToday.total > 0) {
       return {
         isOutOfStock: false,
+        isLowStock: false,
         isControlled: true,
         label: `Cupo hoy: ${p.quotaToday.current} de ${p.quotaToday.total}`,
         detail: 'Capacidad diaria programada',
@@ -153,6 +178,7 @@ export class ProductCard {
 
     return {
       isOutOfStock: false,
+      isLowStock: false,
       isControlled: false,
       label: 'Bajo pedido / Sin límite',
       detail: 'Disponible para venta continua',

@@ -20,6 +20,7 @@
   <!-- Tabla de Datos -->
   <app-admin-users-table
     [users]="paginatedUsers()"
+    [isLoading]="adminService.initialLoadingUsers?.() ?? false"
     (selectUser)="onOpenUserDrawer($event)"
     (toggleStatus)="onOpenStatusModal($event)"
   />

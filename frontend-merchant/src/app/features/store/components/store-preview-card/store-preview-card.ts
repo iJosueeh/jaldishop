@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -156,6 +156,17 @@ export class StorePreviewCard {
 
   readonly logoImageError = signal<boolean>(false);
   readonly bannerImageError = signal<boolean>(false);
+
+  constructor() {
+    effect(() => {
+      this.logoUrl();
+      this.logoImageError.set(false);
+    });
+    effect(() => {
+      this.bannerUrl();
+      this.bannerImageError.set(false);
+    });
+  }
 
   readonly hasValidLogo = computed(() => {
     const url = this.logoUrl();

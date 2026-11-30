@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Siderbar } from './components/siderbar/siderbar';
 import { Header } from './components/header/header';
 import { RouterOutlet } from '@angular/router';
@@ -18,20 +19,27 @@ export class MerchantLayout implements OnInit {
   private readonly storeService = inject(StoreService);
   private readonly profileService = inject(ProfileService);
   readonly orderService = inject(OrderService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly isMobileMenuOpen = signal<boolean>(false);
 
   ngOnInit(): void {
     if (!this.storeService.hasStore()) {
-      this.storeService.getMyStore().subscribe({
-        error: (err) => console.error('Error al cargar la tienda del comerciante: ', err),
-      });
+      this.storeService
+        .getMyStore()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          error: (err) => console.error('Error al cargar la tienda del comerciante: ', err),
+        });
     }
 
     if (!this.profileService.currentProfile()) {
-      this.profileService.getMyProfile().subscribe({
-        error: (err) => console.error('Error al cargar el perfil del usuario: ', err),
-      });
+      this.profileService
+        .getMyProfile()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          error: (err) => console.error('Error al cargar el perfil del usuario: ', err),
+        });
     }
   }
 

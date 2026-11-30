@@ -12,6 +12,9 @@ import { matSearchOutline, matCloseOutline } from '@ng-icons/material-symbols/ou
 export class AdminMerchantsFilterBar {
   readonly searchQuery = input<string>('');
   readonly selectedStatus = input<string>('ALL');
+  readonly totalCount = input<number>(0);
+  readonly activeCount = input<number>(0);
+  readonly suspendedCount = input<number>(0);
 
   readonly searchChange = output<string>();
   readonly statusChange = output<string>();
@@ -25,8 +28,9 @@ export class AdminMerchantsFilterBar {
     this.searchChange.emit('');
   }
 
-  onStatusChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.statusChange.emit(value);
+  selectStatus(status: 'ALL' | 'ACTIVE' | 'SUSPENDED'): void {
+    if (this.selectedStatus() !== status) {
+      this.statusChange.emit(status);
+    }
   }
 }

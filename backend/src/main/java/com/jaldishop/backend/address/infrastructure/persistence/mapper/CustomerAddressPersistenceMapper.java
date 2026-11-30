@@ -25,6 +25,8 @@ public class CustomerAddressPersistenceMapper {
                 entity.getReference(),
                 entity.getLatitude(),
                 entity.getLongitude(),
+                entity.getLocationAccuracyMeters(),
+                entity.getLocationSource(),
                 entity.isDefault(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
@@ -49,6 +51,8 @@ public class CustomerAddressPersistenceMapper {
                 domain.getReference(),
                 domain.getLatitude(),
                 domain.getLongitude(),
+                domain.getLocationAccuracyMeters(),
+                domain.getLocationSource(),
                 domain.isDefault(),
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()

@@ -2,6 +2,7 @@ package com.jaldishop.backend.billing.web.controller;
 
 import com.jaldishop.backend.billing.application.service.MerchantBillingQueryService;
 import com.jaldishop.backend.billing.application.service.MerchantPayoutProcessingService;
+import com.jaldishop.backend.billing.web.dto.BillingPageResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantBillingSummaryResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantPayoutBatchResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantPayoutDestinationResponse;
@@ -67,6 +68,21 @@ public class MerchantBillingController {
                 .cacheControl(CacheControl.noCache().noStore().mustRevalidate())
                 .header("Pragma", "no-cache")
                 .body(batches);
+    }
+
+    @GetMapping("/payouts/page")
+    public ResponseEntity<BillingPageResponse<MerchantPayoutBatchResponse>> getPayoutBatchesPage(
+            @PathVariable UUID storeId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        storeContextService.validateStoreOwnership(storeId, principal);
+        BillingPageResponse<MerchantPayoutBatchResponse> result = billingQueryService.getPayoutBatchesPage(storeId, page, size);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache().noStore().mustRevalidate())
+                .header("Pragma", "no-cache")
+                .body(result);
     }
 
     @PostMapping("/payouts/request")

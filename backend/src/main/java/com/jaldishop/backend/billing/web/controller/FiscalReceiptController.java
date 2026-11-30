@@ -1,6 +1,7 @@
 package com.jaldishop.backend.billing.web.controller;
 
 import com.jaldishop.backend.billing.application.service.IssueFiscalReceiptService;
+import com.jaldishop.backend.billing.web.dto.BillingPageResponse;
 import com.jaldishop.backend.billing.web.dto.FiscalReceiptResponse;
 import com.jaldishop.backend.shared.security.JwtPrincipal;
 import com.jaldishop.backend.store.application.service.StoreContextService;
@@ -54,5 +55,22 @@ public class FiscalReceiptController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noCache().noStore().mustRevalidate())
                 .body(receipts);
+    }
+
+    @GetMapping("/merchants/stores/{storeId}/billing/receipts/page")
+    @PreAuthorize("hasRole('MERCHANT')")
+    public ResponseEntity<BillingPageResponse<FiscalReceiptResponse>> listStoreReceiptsPage(
+            @PathVariable UUID storeId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String documentTypeCode,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        storeContextService.validateStoreOwnership(storeId, principal);
+        BillingPageResponse<FiscalReceiptResponse> result =
+                receiptService.listByStorePage(storeId, page, size, documentTypeCode);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache().noStore().mustRevalidate())
+                .body(result);
     }
 }

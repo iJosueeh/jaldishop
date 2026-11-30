@@ -1,16 +1,17 @@
 <div class="flex flex-col flex-1 w-full gap-5 sm:gap-6 font-sans pb-10">
+  @let isInitialLoading = inventoryService.initialLoading?.() ?? inventoryService.isLoading();
   <!-- Encabezado y KPIs -->
   <app-inventory-header
     [totalCount]="inventoryService.totalCount()"
     [configuredCount]="inventoryService.configuredCount()"
     [notConfiguredCount]="inventoryService.notConfiguredCount()"
     [lowStockCount]="inventoryService.lowStockCount()"
-    [isLoading]="inventoryService.isLoading()"
+    [isLoading]="(inventoryService.isRefreshing?.() ?? false) || inventoryService.isLoading()"
     (refresh)="onRefresh()"
   />
 
   <!-- Alerta visual de stock bajo (controlada por Settings -> lowStockVisualAlert) -->
-  @if (settingsService.settings().lowStockVisualAlert && inventoryService.lowStockCount() > 0 && !inventoryService.isLoading()) {
+  @if (settingsService.settings().lowStockVisualAlert && inventoryService.lowStockCount() > 0 && !isInitialLoading) {
     <div
       class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm shadow-xs"
       role="status"
@@ -34,7 +35,7 @@
   }
 
   <!-- Banner de Error si falló la carga -->
-  @if (inventoryService.error() && !inventoryService.isLoading()) {
+  @if (inventoryService.error() && !isInitialLoading) {
     <div
       class="flex items-center justify-between p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm shadow-xs"
       role="alert"
@@ -68,7 +69,7 @@
   <!-- Listado / Tabla de Inventario -->
   <app-inventory-table
     [items]="pagedInventory()"
-    [isLoading]="inventoryService.isLoading()"
+    [isLoading]="isInitialLoading"
     [hasError]="inventoryService.error() !== null"
     [errorMessage]="inventoryService.error()"
     [isFilterActive]="
@@ -77,13 +78,12 @@
     "
     [updatingVariantId]="inventoryService.updatingVariantId()"
     (editStock)="openStockDrawer($event)"
-    (editThreshold)="openThresholdModal($event)"
     (retry)="onRefresh()"
     (clearFilters)="onClearFilters()"
   />
 
   <!-- Paginación -->
-  @if (!inventoryService.isLoading() && inventoryService.filteredInventory().length > 0) {
+  @if (!isInitialLoading && inventoryService.filteredInventory().length > 0) {
     <div class="flex justify-center pt-2">
       <app-pagination
         [currentPage]="currentPage()"
@@ -95,19 +95,11 @@
     </div>
   }
 
-  <!-- Drawer para Ajustar Stock Físico -->
+  <!-- Drawer para Ajustar Stock Físico y Umbral -->
   <app-inventory-stock-drawer
     [isOpen]="isStockDrawerOpen()"
     [variant]="selectedVariantForStock()"
     (close)="closeStockDrawer()"
     (stockSaved)="onStockSaved($event)"
-  />
-
-  <!-- Modal para Ajustar Umbral de Stock Bajo -->
-  <app-inventory-threshold-modal
-    [isOpen]="isThresholdModalOpen()"
-    [variant]="selectedVariantForThreshold()"
-    (close)="closeThresholdModal()"
-    (thresholdSaved)="onThresholdSaved($event)"
   />
 </div>

@@ -74,4 +74,12 @@ describe('CustomersTable', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('No se encontraron clientes');
   });
+
+  it('should render accessible skeleton with aria-busy when isLoading is true', () => {
+    fixture.componentRef.setInput('isLoading', true);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(compiled.textContent).not.toContain('María Gómez');
+  });
 });

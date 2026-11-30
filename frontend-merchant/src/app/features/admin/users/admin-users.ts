@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdminService } from '../../../core/services/admin.service';
 import { AdminUserRole, AdminUserSummary } from '../../../core/models/admin.models';
 import { AdminUsersHeader } from './components/admin-users-header/admin-users-header';
@@ -27,20 +28,40 @@ import { Pagination } from '../../../shared/components/pagination/pagination';
 })
 export class AdminUsers implements OnInit {
   readonly adminService = inject(AdminService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly selectedUser = signal<AdminUserSummary | null>(null);
+  private readonly selectedUserSnapshot = signal<AdminUserSummary | null>(null);
+  readonly selectedUser = computed<AdminUserSummary | null>(() => {
+    const snap = this.selectedUserSnapshot();
+    if (!snap) return null;
+    return this.adminService.users().find((u) => u.id === snap.id) ?? snap;
+  });
   readonly isModalOpen = signal<boolean>(false);
   readonly isDrawerOpen = signal<boolean>(false);
   readonly isInviteModalOpen = signal<boolean>(false);
 
   // Modal de Seguridad de Cambio de Rol
   readonly isRoleModalOpen = signal<boolean>(false);
-  readonly roleModalUser = signal<AdminUserSummary | null>(null);
+  private readonly roleModalUserSnapshot = signal<AdminUserSummary | null>(null);
+  readonly roleModalUser = computed<AdminUserSummary | null>(() => {
+    const snap = this.roleModalUserSnapshot();
+    if (!snap) return null;
+    return this.adminService.users().find((u) => u.id === snap.id) ?? snap;
+  });
   readonly targetRole = signal<AdminUserRole | null>(null);
   readonly roleAction = signal<'ADD' | 'REMOVE'>('ADD');
 
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(10);
+
+  constructor() {
+    effect(() => {
+      const maxPage = Math.max(1, Math.ceil(this.adminService.filteredUsers().length / this.pageSize()));
+      if (this.currentPage() > maxPage) {
+        this.currentPage.set(maxPage);
+      }
+    });
+  }
 
   readonly paginatedUsers = computed(() => {
     const list = this.adminService.filteredUsers();
@@ -50,12 +71,12 @@ export class AdminUsers implements OnInit {
 
   ngOnInit(): void {
     if (this.adminService.users().length === 0) {
-      this.adminService.loadUsers().subscribe();
+      this.adminService.loadUsers().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
   }
 
   onRefresh(): void {
-    this.adminService.loadUsers(true).subscribe();
+    this.adminService.loadUsers(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
   }
 
   onOpenInviteModal(): void {
@@ -86,23 +107,23 @@ export class AdminUsers implements OnInit {
   }
 
   onOpenStatusModal(user: AdminUserSummary): void {
-    this.selectedUser.set(user);
+    this.selectedUserSnapshot.set(user);
     this.isModalOpen.set(true);
   }
 
   onCloseModal(): void {
     this.isModalOpen.set(false);
-    this.selectedUser.set(null);
+    this.selectedUserSnapshot.set(null);
   }
 
   onOpenUserDrawer(user: AdminUserSummary): void {
-    this.selectedUser.set(user);
+    this.selectedUserSnapshot.set(user);
     this.isDrawerOpen.set(true);
   }
 
   onCloseUserDrawer(): void {
     this.isDrawerOpen.set(false);
-    this.selectedUser.set(null);
+    this.selectedUserSnapshot.set(null);
   }
 
   onOpenRoleModal(event: {
@@ -110,7 +131,7 @@ export class AdminUsers implements OnInit {
     targetRole: AdminUserRole;
     action: 'ADD' | 'REMOVE';
   }): void {
-    this.roleModalUser.set(event.user);
+    this.roleModalUserSnapshot.set(event.user);
     this.targetRole.set(event.targetRole);
     this.roleAction.set(event.action);
     this.isRoleModalOpen.set(true);
@@ -118,7 +139,7 @@ export class AdminUsers implements OnInit {
 
   onCloseRoleModal(): void {
     this.isRoleModalOpen.set(false);
-    this.roleModalUser.set(null);
+    this.roleModalUserSnapshot.set(null);
     this.targetRole.set(null);
   }
 
@@ -128,35 +149,36 @@ export class AdminUsers implements OnInit {
     action: 'ADD' | 'REMOVE';
     newRoles: AdminUserRole[];
   }): void {
-    this.adminService.updateUserRoles(event.user.id, event.newRoles).subscribe({
-      next: (updatedUser) => {
-        this.onCloseRoleModal();
-        if (this.selectedUser()?.id === updatedUser.id) {
-          this.selectedUser.set(updatedUser);
-        }
-      },
-    });
+    if (this.adminService.mutatingUserIds?.()?.has(event.user.id)) return;
+    this.adminService
+      .updateUserRoles(event.user.id, event.newRoles)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updatedUser) => {
+          this.onCloseRoleModal();
+          if (this.selectedUser()?.id === updatedUser.id) {
+            this.selectedUserSnapshot.set(updatedUser);
+          }
+        },
+        error: () => this.onCloseRoleModal(),
+      });
   }
 
   onConfirmStatusChange(user: AdminUserSummary): void {
-    if (user.status === 'ACTIVE') {
-      this.adminService.suspendUser(user.id).subscribe({
-        next: (updatedUser) => {
-          this.onCloseModal();
-          if (this.selectedUser()?.id === updatedUser.id) {
-            this.selectedUser.set(updatedUser);
-          }
-        },
-      });
-    } else {
-      this.adminService.activateUser(user.id).subscribe({
-        next: (updatedUser) => {
-          this.onCloseModal();
-          if (this.selectedUser()?.id === updatedUser.id) {
-            this.selectedUser.set(updatedUser);
-          }
-        },
-      });
-    }
+    if (this.adminService.mutatingUserIds?.()?.has(user.id)) return;
+    const req$ =
+      user.status === 'ACTIVE'
+        ? this.adminService.suspendUser(user.id)
+        : this.adminService.activateUser(user.id);
+
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updatedUser) => {
+        this.onCloseModal();
+        if (this.selectedUser()?.id === updatedUser.id) {
+          this.selectedUserSnapshot.set(updatedUser);
+        }
+      },
+      error: () => this.onCloseModal(),
+    });
   }
 }

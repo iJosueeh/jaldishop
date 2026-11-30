@@ -58,6 +58,11 @@
               #{{ $index + 1 }}
             </div>
           }
+          @if (item.file) {
+            <span class="px-1.5 py-0.5 rounded-md bg-amber-500/90 text-stone-950 text-[9px] font-bold uppercase tracking-wider shadow-xs">
+              Por guardar
+            </span>
+          }
         </div>
 
         <!-- Indicador de Arrastre en el centro superior (cuando hay más de 1 imagen) -->

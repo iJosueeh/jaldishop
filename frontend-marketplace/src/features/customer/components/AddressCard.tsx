@@ -62,6 +62,17 @@ export function AddressCard({
                 <span>Predeterminada</span>
               </span>
             )}
+
+            {typeof address.latitude === 'number' && typeof address.longitude === 'number' ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 border border-emerald-200 text-emerald-700">
+                <Compass className="w-3 h-3" />
+                <span>Pin en mapa</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-700">
+                <span>Sin pin en mapa</span>
+              </span>
+            )}
           </div>
 
           {/* Quick Actions (min 44px touch targets) */}

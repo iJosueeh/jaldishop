@@ -217,6 +217,81 @@
           }
         </div>
 
+        <!-- Configuración Opcional de Umbral de Stock Bajo según Físico -->
+        <div class="flex flex-col gap-2.5 p-3.5 rounded-2xl bg-muted/15 border border-border/50">
+          <label class="flex items-center justify-between gap-2 cursor-pointer">
+            <span class="text-xs font-bold text-foreground">Activar alerta de stock bajo</span>
+            <input
+              id="stock-drawer-threshold-toggle"
+              type="checkbox"
+              [checked]="isThresholdEnabled()"
+              (change)="onToggleThreshold($event)"
+              class="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+            />
+          </label>
+
+          @if (isThresholdEnabled()) {
+            <div class="flex flex-col gap-2 pt-1">
+              <div class="flex items-center justify-between">
+                <label for="stock-drawer-threshold-input" class="text-[11px] font-semibold text-muted-foreground">
+                  Alertar cuando físico ≤ umbral
+                </label>
+                <span class="text-[11px] font-mono text-muted-foreground">
+                  Físico: {{ quantity() }} · Umbral: ≤{{ thresholdValue() }}
+                </span>
+              </div>
+
+              <input
+                id="stock-drawer-threshold-input"
+                type="number"
+                min="0"
+                max="99999"
+                step="1"
+                [value]="thresholdValue()"
+                (input)="onThresholdInput($event)"
+                placeholder="Ej. 5"
+                class="w-full px-3 py-2 rounded-xl bg-card border text-sm font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary transition-all"
+                [class.border-border]="!thresholdError()"
+                [class.border-destructive]="!!thresholdError()"
+              />
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-0.5">Sugeridos:</span>
+                <button
+                  type="button"
+                  (click)="applyThresholdPreset(suggestedThreshold())"
+                  class="px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-mono font-bold border border-primary/20 transition-colors cursor-pointer"
+                >
+                  20% físico ({{ suggestedThreshold() }})
+                </button>
+                @for (preset of [5, 10, 20]; track preset) {
+                  <button
+                    type="button"
+                    (click)="applyThresholdPreset(preset)"
+                    class="px-2 py-0.5 rounded-lg bg-muted/60 hover:bg-muted text-foreground text-xs font-mono font-bold border border-border/40 transition-colors cursor-pointer"
+                  >
+                    {{ preset }}
+                  </button>
+                }
+              </div>
+
+              @if (isLowStockPreview()) {
+                <div class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                  <ng-icon name="matWarningOutline" class="text-sm shrink-0" />
+                  <span>Con este físico ({{ quantity() }}), la variante quedará en stock bajo.</span>
+                </div>
+              }
+
+              @if (thresholdError()) {
+                <span class="text-xs text-destructive font-semibold flex items-center gap-1">
+                  <ng-icon name="matErrorOutline" class="text-sm shrink-0" />
+                  <span>{{ thresholdError() }}</span>
+                </span>
+              }
+            </div>
+          }
+        </div>
+
         <!-- Mensaje de Error de Backend -->
         @if (serverError()) {
           <div class="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2">
@@ -241,7 +316,7 @@
       <button
         type="button"
         (click)="onSubmit()"
-        [disabled]="isSaving() || !!validationError()"
+        [disabled]="isSaving() || !!validationError() || !!thresholdError()"
         class="px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
       >
         @if (isSaving()) {

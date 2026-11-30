@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { AdminService } from './admin.service';
 import { ToastService } from './toast.service';
 import { InvalidationBusService } from './invalidation-bus.service';
+import { TokenService } from './token-service';
 import { environment } from '../../../environments/environment';
 import {
   AdminAnalyticsSummary,
@@ -445,5 +446,34 @@ describe('AdminService', () => {
       expect(detail.taxRegime).toBe('MYPE');
     });
     httpMock.expectNone(`${environment.apiUrl}/admin/stores/str-1`);
+  });
+
+  it('debe revertir suspendStore ante error HTTP y no dejar mutatingStoreIds colgado', () => {
+    service.stores.set([...mockStores]);
+
+    service.suspendStore('str-1').subscribe({ error: () => {} });
+
+    expect(service.stores()[0].status).toBe('SUSPENDED');
+    expect(service.mutatingStoreIds().has('str-1')).toBe(true);
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/admin/stores/str-1/suspend`);
+    req.flush({ message: 'Error' }, { status: 500, statusText: 'Server Error' });
+
+    expect(service.stores()[0].status).toBe('ACTIVE');
+    expect(service.mutatingStoreIds().has('str-1')).toBe(false);
+  });
+
+  it('no debe disparar llamadas /admin/* ante cacheInvalidated$ si el rol no es ADMIN', () => {
+    const bus = TestBed.inject(InvalidationBusService);
+    const tokenService = TestBed.inject(TokenService);
+    vi.spyOn(tokenService, 'getToken').mockReturnValue('merchant-jwt');
+    vi.spyOn(tokenService, 'hasValidToken').mockReturnValue(true);
+    vi.spyOn(tokenService, 'getRoles').mockReturnValue(['MERCHANT']);
+    service.stores.set([...mockStores]);
+
+    bus.dispatchCacheInvalidated({ storeId: 'str-1', module: 'STORE', origin: 'MERCHANT' });
+
+    // Con rol MERCHANT únicamente, no debe emitir HTTP /admin/*
+    httpMock.expectNone(`${environment.apiUrl}/admin/stores`);
   });
 });

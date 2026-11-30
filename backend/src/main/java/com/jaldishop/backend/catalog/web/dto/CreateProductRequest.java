@@ -3,6 +3,7 @@ package com.jaldishop.backend.catalog.web.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 
 public record CreateProductRequest(
@@ -18,5 +19,18 @@ public record CreateProductRequest(
 
         String description,
 
-        String imageUrl
-) {}
+        String imageUrl,
+
+        @Size(max = 5, message = "Máximo 5 imágenes por producto")
+        List<String> images
+) {
+    public CreateProductRequest(
+            UUID categoryId,
+            String name,
+            String slug,
+            String description,
+            String imageUrl
+    ) {
+        this(categoryId, name, slug, description, imageUrl, null);
+    }
+}

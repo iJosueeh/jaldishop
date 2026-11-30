@@ -72,8 +72,19 @@ export const routes: Routes = [
         loadComponent: () => import('./features/orders/orders').then((m) => m.Orders),
       },
       {
-        path: 'finances',
+        path: 'analytics',
+        data: { mode: 'analytics' },
         loadComponent: () => import('./features/finances/finances').then((m) => m.Finances),
+      },
+      {
+        path: 'settlements',
+        data: { mode: 'settlements' },
+        loadComponent: () => import('./features/finances/finances').then((m) => m.Finances),
+      },
+      {
+        path: 'finances',
+        redirectTo: 'analytics',
+        pathMatch: 'full',
       },
       {
         path: 'products',

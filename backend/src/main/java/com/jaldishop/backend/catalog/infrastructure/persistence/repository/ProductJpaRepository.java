@@ -65,6 +65,23 @@ public interface ProductJpaRepository extends JpaRepository<ProductEntity, UUID>
             """, nativeQuery = true)
     List<Object[]> findOrderedProductImageRowsByProductIds(@Param("productIds") List<UUID> productIds);
 
+    @Modifying(flushAutomatically = true)
+    @Query(value = "DELETE FROM product_images WHERE product_id = :productId", nativeQuery = true)
+    void deleteProductImagesByProductId(@Param("productId") UUID productId);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO product_images (id, product_id, image_url, position, is_primary, created_at)
+            VALUES (:id, :productId, :imageUrl, :position, :isPrimary, NOW())
+            """, nativeQuery = true)
+    void insertProductImage(
+            @Param("id") UUID id,
+            @Param("productId") UUID productId,
+            @Param("imageUrl") String imageUrl,
+            @Param("position") int position,
+            @Param("isPrimary") boolean isPrimary
+    );
+
     @Modifying
     @Query(value = """
             DELETE FROM cart_items WHERE variant_id IN (SELECT id FROM product_variants WHERE product_id = :productId);

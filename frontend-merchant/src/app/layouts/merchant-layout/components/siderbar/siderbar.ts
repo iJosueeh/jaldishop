@@ -1,5 +1,19 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  HostListener,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter } from 'rxjs/operators';
 import { AuthService } from '../../../../core/services/auth-service';
 import { StoreService } from '../../../../core/services/store.service';
 import { ProfileService } from '../../../../core/services/profile.service';
@@ -21,8 +35,26 @@ import {
   matTuneOutline,
   matLogoutOutline,
   matPaymentsOutline,
+  matAnalyticsOutline,
   matSellOutline,
+  matChevronRightOutline,
 } from '@ng-icons/material-symbols/outline';
+
+export interface MerchantSidebarSections {
+  operation: boolean;
+  catalog: boolean;
+  commercial: boolean;
+  storeSettings: boolean;
+}
+
+const SIDEBAR_SECTIONS_STORAGE_KEY = 'jaldishop_merchant_sidebar_sections';
+
+const DEFAULT_SECTIONS: MerchantSidebarSections = {
+  operation: true,
+  catalog: true,
+  commercial: true,
+  storeSettings: true,
+};
 
 @Component({
   imports: [RouterLink, RouterLinkActive, NgIcon],
@@ -40,12 +72,15 @@ import {
       matTuneOutline,
       matLogoutOutline,
       matPaymentsOutline,
+      matAnalyticsOutline,
       matSellOutline,
+      matChevronRightOutline,
     }),
   ],
   selector: 'app-siderbar',
   styleUrl: './siderbar.css',
   templateUrl: './siderbar.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Siderbar implements OnInit {
   private readonly authService = inject(AuthService);
@@ -54,6 +89,17 @@ export class Siderbar implements OnInit {
   private readonly capacityService = inject(CapacityService);
   readonly orderService = inject(OrderService);
   readonly inventoryService = inject(InventoryService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    effect(() => {
+      this.storeLogoUrl();
+      this.logoLoadError.set(false);
+    });
+  }
+
+  readonly openSections = signal<MerchantSidebarSections>(this.loadInitialSections());
 
   readonly lowStockAlertsCount = computed<number>(() => {
     return this.inventoryService.lowStock().length;
@@ -74,8 +120,10 @@ export class Siderbar implements OnInit {
   readonly isOpen = input<boolean>(false);
   readonly closeSidebar = output<void>();
 
-  readonly userName = computed(
-    () => this.profileService.fullName() || this.authService.currentUser()?.fullName || 'Mi cuenta',
+  readonly userName = computed(() =>
+    this.profileService.currentProfile?.()
+      ? this.profileService.fullName()
+      : this.authService.currentUser()?.fullName || 'Mi cuenta',
   );
   readonly storeName = computed(() => this.storeService.storeName());
   readonly storeLogoUrl = computed(() => this.storeService.currentStore()?.logoUrl);
@@ -84,10 +132,32 @@ export class Siderbar implements OnInit {
     const url = this.storeLogoUrl();
     return isValidImageUrl(url) && !this.logoLoadError();
   });
-  readonly userInitials = computed(() => this.profileService.userInitials());
+  readonly userInitials = computed(() =>
+    this.profileService.currentProfile?.()
+      ? this.profileService.userInitials()
+      : (this.authService.currentUser()?.fullName?.charAt(0).toUpperCase() || 'U'),
+  );
 
   onLogoError(): void {
     this.logoLoadError.set(true);
+  }
+
+  toggleSection(sectionKey: keyof MerchantSidebarSections): void {
+    this.openSections.update((prev) => {
+      const next = {
+        ...prev,
+        [sectionKey]: !prev[sectionKey],
+      };
+      this.persistSections(next);
+      return next;
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isOpen()) {
+      this.closeSidebar.emit();
+    }
   }
 
   readonly capacityBlocks = computed(() => {
@@ -150,10 +220,87 @@ export class Siderbar implements OnInit {
 
   ngOnInit(): void {
     if (this.capacityService.configurations().length === 0) {
-      this.capacityService.getConfigurations().subscribe();
+      this.capacityService.getConfigurations().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
     }
-    this.capacityService.loadDailyOccupancy().subscribe();
-    this.orderService.loadTodayOrderCounts().subscribe();
+    this.capacityService.loadDailyOccupancy().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+    this.orderService.loadTodayOrderCounts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+    if (!this.inventoryService.isLowStockLoaded?.()) {
+      this.inventoryService.getLowStockInventory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => {} });
+    }
+
+    this.autoExpandActiveSection(this.router.url);
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        this.autoExpandActiveSection(event.urlAfterRedirects || event.url);
+      });
+  }
+
+  private autoExpandActiveSection(url: string): void {
+    const cleanUrl = url.split('?')[0].split('#')[0];
+    let targetSection: keyof MerchantSidebarSections | null = null;
+
+    if (
+      cleanUrl.startsWith('/dashboard') ||
+      cleanUrl.startsWith('/orders') ||
+      cleanUrl.startsWith('/capacity')
+    ) {
+      targetSection = 'operation';
+    } else if (cleanUrl.startsWith('/products') || cleanUrl.startsWith('/inventory')) {
+      targetSection = 'catalog';
+    } else if (
+      cleanUrl.startsWith('/analytics') ||
+      cleanUrl.startsWith('/settlements') ||
+      cleanUrl.startsWith('/finances') ||
+      cleanUrl.startsWith('/customers') ||
+      cleanUrl.startsWith('/promo-codes')
+    ) {
+      targetSection = 'commercial';
+    } else if (cleanUrl.startsWith('/store') || cleanUrl.startsWith('/settings')) {
+      targetSection = 'storeSettings';
+    }
+
+    if (targetSection && !this.openSections()[targetSection]) {
+      this.openSections.update((prev) => {
+        const next = { ...prev, [targetSection]: true };
+        this.persistSections(next);
+        return next;
+      });
+    }
+  }
+
+  private loadInitialSections(): MerchantSidebarSections {
+    try {
+      const raw = typeof localStorage !== 'undefined'
+        ? localStorage.getItem(SIDEBAR_SECTIONS_STORAGE_KEY)
+        : null;
+      if (!raw) return { ...DEFAULT_SECTIONS };
+      const parsed = JSON.parse(raw) as Partial<MerchantSidebarSections>;
+      return {
+        operation: typeof parsed.operation === 'boolean' ? parsed.operation : DEFAULT_SECTIONS.operation,
+        catalog: typeof parsed.catalog === 'boolean' ? parsed.catalog : DEFAULT_SECTIONS.catalog,
+        commercial: typeof parsed.commercial === 'boolean' ? parsed.commercial : DEFAULT_SECTIONS.commercial,
+        storeSettings:
+          typeof parsed.storeSettings === 'boolean'
+            ? parsed.storeSettings
+            : DEFAULT_SECTIONS.storeSettings,
+      };
+    } catch {
+      return { ...DEFAULT_SECTIONS };
+    }
+  }
+
+  private persistSections(sections: MerchantSidebarSections): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(SIDEBAR_SECTIONS_STORAGE_KEY, JSON.stringify(sections));
+      }
+    } catch {
+      // Ignorar errores de almacenamiento (modo privado o cuota excedida)
+    }
   }
 
   handleLogout(): void {

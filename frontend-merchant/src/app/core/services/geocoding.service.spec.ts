@@ -44,21 +44,18 @@ describe('GeocodingService', () => {
     expect(service.results()).toEqual([]);
   });
 
-  it('debe buscar y mapear los resultados correctamente desde Photon API', () => {
-    const mockPhotonResponse = {
-      features: [
-        {
-          geometry: { coordinates: [-77.0298, -12.1215] },
-          properties: {
-            name: 'Avenida José Larco',
-            street: 'Avenida José Larco',
-            district: 'Miraflores',
-            city: 'Lima',
-            country: 'Perú',
-          },
-        },
-      ],
-    };
+  it('debe buscar y mapear los resultados desde el proxy backend de geocoding', () => {
+    const mockProxyResponse = [
+      {
+        displayName: 'Avenida José Larco 450, Miraflores, Lima, Perú',
+        latitude: -12.1215,
+        longitude: -77.0298,
+        road: 'Avenida José Larco',
+        suburb: 'Miraflores',
+        city: 'Lima',
+        state: 'Lima',
+      },
+    ];
 
     service.search('Av. Larco 450').subscribe((results) => {
       expect(results.length).toBe(1);
@@ -68,15 +65,15 @@ describe('GeocodingService', () => {
       expect(results[0].road).toBe('Avenida José Larco');
     });
 
-    const req = httpMock.expectOne((r) => r.url.includes('photon.komoot.io/api'));
+    const req = httpMock.expectOne((r) => r.url.includes('/geocoding/search'));
     expect(req.request.method).toBe('GET');
-    req.flush(mockPhotonResponse);
+    req.flush(mockProxyResponse);
 
     expect(service.isSearching()).toBe(false);
     expect(service.results().length).toBe(1);
   });
 
-  it('debe hacer fallback a Nominatim si Photon no tiene resultados', () => {
+  it('debe hacer fallback a Photon y Nominatim si el proxy backend falla', () => {
     const mockPhotonEmpty = { features: [] };
     const mockNominatimResponse = [
       {
@@ -92,6 +89,9 @@ describe('GeocodingService', () => {
       expect(results[0].displayName).toBe('Calle Las Begonias, San Isidro, Lima, Perú');
     });
 
+    const reqProxy = httpMock.expectOne((r) => r.url.includes('/geocoding/search'));
+    reqProxy.flush('Proxy unavailable', { status: 503, statusText: 'Service Unavailable' });
+
     const reqPhoton = httpMock.expectOne((r) => r.url.includes('photon.komoot.io/api'));
     reqPhoton.flush(mockPhotonEmpty);
 
@@ -101,17 +101,15 @@ describe('GeocodingService', () => {
     expect(service.isSearching()).toBe(false);
   });
 
-  it('debe realizar reverseGeocode y formatear dirección de forma amigable', () => {
+  it('debe realizar reverseGeocode vía proxy backend', () => {
     const mockReverseResponse = {
-      display_name: 'Sala Luis Miró Quesada Garland, Avenida José Larco 400, Miraflores, Lima, Perú',
-      lat: '-12.1215',
-      lon: '-77.0298',
-      address: {
-        road: 'Avenida José Larco',
-        house_number: '400',
-        suburb: 'Miraflores',
-        city: 'Lima',
-      },
+      displayName: 'Avenida José Larco 400, Miraflores, Lima, Perú',
+      latitude: -12.1215,
+      longitude: -77.0298,
+      road: 'Avenida José Larco',
+      suburb: 'Miraflores',
+      city: 'Lima',
+      state: 'Lima',
     };
 
     service.reverseGeocode(-12.1215, -77.0298).subscribe((result) => {
@@ -121,7 +119,7 @@ describe('GeocodingService', () => {
       expect(result?.latitude).toBe(-12.1215);
     });
 
-    const req = httpMock.expectOne((r) => r.url.includes('nominatim.openstreetmap.org/reverse'));
+    const req = httpMock.expectOne((r) => r.url.includes('/geocoding/reverse'));
     expect(req.request.method).toBe('GET');
     req.flush(mockReverseResponse);
   });

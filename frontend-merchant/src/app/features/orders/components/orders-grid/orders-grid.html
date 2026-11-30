@@ -1,28 +1,10 @@
 @if (isLoading()) {
-  <!-- Skeleton Loading Grid -->
-  <section class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-    @for (i of [1, 2, 3, 4]; track i) {
-      <div
-        class="p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 space-y-4 animate-pulse shadow-2xs"
-      >
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-surface-container-high"></div>
-            <div class="space-y-1.5">
-              <div class="h-4 bg-surface-container-high rounded w-28"></div>
-              <div class="h-3 bg-surface-container-high rounded w-20"></div>
-            </div>
-          </div>
-          <div class="h-6 bg-surface-container-high rounded-full w-24"></div>
-        </div>
-        <div class="h-12 bg-surface-container-high rounded-xl w-full"></div>
-        <div class="flex items-center justify-between pt-2 border-t border-outline-variant/20">
-          <div class="h-5 bg-surface-container-high rounded w-20"></div>
-          <div class="h-8 bg-surface-container-high rounded-xl w-32"></div>
-        </div>
-      </div>
-    }
-  </section>
+  <app-skeleton-card-grid
+    variant="order"
+    [count]="4"
+    gridClass="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4"
+    label="Cargando pedidos..."
+  />
 } @else if (isEmptyOrders()) {
   <!-- Estado Vacío: Sin pedidos en la tienda -->
   <div
@@ -100,8 +82,10 @@
 } @else {
   <!-- Grid de Comandas -->
   <section class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-    @for (order of orders(); track order.id) {
+    @for (order of orders(); track order.id; let i = $index) {
       <app-orders-card
+        class="block data-enter data-stagger-item cv-auto-card"
+        [style.--stagger-index]="i"
         [order]="order"
         [isUpdating]="updatingOrderIds().has(order.id)"
         [isPendingVerification]="pendingVerificationOrderIds().has(order.id)"

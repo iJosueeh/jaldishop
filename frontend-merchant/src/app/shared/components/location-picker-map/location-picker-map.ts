@@ -92,6 +92,7 @@ export class LocationPickerMapComponent {
   private resizeObserver: ResizeObserver | null = null;
   private lastEmittedLat: number | null = null;
   private lastEmittedLng: number | null = null;
+  private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     afterNextRender(() => {
@@ -127,6 +128,10 @@ export class LocationPickerMapComponent {
     });
 
     this.destroyRef.onDestroy(() => {
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
       if (this.resizeObserver) {
         this.resizeObserver.disconnect();
         this.resizeObserver = null;
@@ -215,7 +220,21 @@ export class LocationPickerMapComponent {
 
   onSearchInput(event: Event): void {
     const target = event.target as HTMLInputElement;
-    this.searchQuery.set(target.value);
+    const value = target.value;
+    this.searchQuery.set(value);
+
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+
+    if (value.trim().length >= 3) {
+      this.searchDebounceTimer = setTimeout(() => {
+        this.onSearchSubmit();
+      }, 450);
+    } else {
+      this.showResults.set(false);
+    }
   }
 
   onSearchSubmit(): void {

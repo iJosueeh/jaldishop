@@ -1,20 +1,7 @@
 <div class="rounded-2xl bg-surface-bright border border-outline-variant shadow-2xs overflow-hidden font-sans">
   <!-- Estado de Carga Inicial (Skeletons) -->
   @if (isLoading() && items().length === 0) {
-    <div class="p-6 flex flex-col gap-4">
-      @for (i of [1, 2, 3, 4, 5]; track i) {
-        <div class="flex items-center justify-between gap-4 animate-pulse">
-          <div class="flex flex-col gap-2 w-1/3">
-            <div class="h-4 bg-surface-dim rounded-md w-3/4"></div>
-            <div class="h-3 bg-surface-container rounded-md w-1/2"></div>
-          </div>
-          <div class="h-4 bg-surface-container rounded-md w-16"></div>
-          <div class="h-4 bg-surface-container rounded-md w-16"></div>
-          <div class="h-4 bg-surface-container rounded-md w-16"></div>
-          <div class="h-8 bg-surface-dim rounded-xl w-24"></div>
-        </div>
-      }
-    </div>
+    <app-skeleton-table [rows]="5" [showAvatar]="false" label="Cargando inventario..." />
   } @else if (hasError() && items().length === 0) {
     <!-- Estado de Error HTTP -->
     <div class="p-12 text-center flex flex-col items-center justify-center gap-3">
@@ -75,10 +62,11 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-outline-variant/60 text-xs text-on-surface">
-          @for (item of items(); track item.variantId) {
+          @for (item of items(); track item.variantId; let i = $index) {
             <tr
               (click)="onRowClick(item)"
-              class="hover:bg-surface-dim/40 transition-colors cursor-pointer group"
+              class="hover:bg-surface-dim/40 transition-colors cursor-pointer group data-enter data-stagger-item cv-auto-row"
+              [style.--stagger-index]="i"
               [class.bg-rose-50/30]="item.isLowStock && (item.physicalQuantity ?? 0) <= 0"
               [class.bg-amber-50/20]="item.isLowStock && (item.physicalQuantity ?? 0) > 0"
             >
@@ -186,7 +174,7 @@
               <td class="py-3.5 px-4 sm:px-6 text-right">
                 <div class="flex items-center justify-end gap-1.5">
                   @if (item.tracksInventory) {
-                    <!-- Botón Ajustar Stock -->
+                    <!-- Botón Ajustar Stock y Umbral -->
                     <button
                       type="button"
                       (click)="$event.stopPropagation(); editStock.emit(item)"
@@ -196,17 +184,6 @@
                     >
                       <ng-icon name="matEditOutline" class="text-[14px]" />
                       <span>{{ item.inventoryStatus === 'NOT_CONFIGURED' ? 'Inicializar' : 'Stock' }}</span>
-                    </button>
-
-                    <!-- Botón Umbral de Alerta -->
-                    <button
-                      type="button"
-                      (click)="$event.stopPropagation(); editThreshold.emit(item)"
-                      [disabled]="item.inventoryStatus === 'NOT_CONFIGURED' || updatingVariantId() === item.variantId"
-                      class="p-1.5 rounded-lg text-on-surface-variant/70 hover:text-on-surface hover:bg-surface transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
-                      title="Configurar umbral de stock bajo"
-                    >
-                      <ng-icon name="matNotificationsOutline" class="text-[16px]" />
                     </button>
                   } @else {
                     <span class="text-[11px] text-on-surface-variant/60 italic">Sin control</span>

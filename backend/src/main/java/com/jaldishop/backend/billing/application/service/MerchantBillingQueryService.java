@@ -1,5 +1,6 @@
 package com.jaldishop.backend.billing.application.service;
 
+import com.jaldishop.backend.billing.web.dto.BillingPageResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantBillingSummaryResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantPayoutBatchResponse;
 import com.jaldishop.backend.billing.web.dto.MerchantPayoutDestinationResponse;
@@ -75,16 +76,32 @@ public class MerchantBillingQueryService {
 
     @Transactional(readOnly = true)
     public List<MerchantPayoutBatchResponse> getPayoutBatches(UUID storeId) {
+        return getPayoutBatchesPage(storeId, 0, 50).items();
+    }
+
+    @Transactional(readOnly = true)
+    public BillingPageResponse<MerchantPayoutBatchResponse> getPayoutBatchesPage(UUID storeId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        int offset = safePage * safeSize;
+
+        Long total = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM merchant_payout_batches WHERE store_id = ?",
+                Long.class,
+                storeId
+        );
+        long totalElements = total != null ? total : 0L;
+
         String sql = """
-                SELECT id, store_id, status, gross_amount, banking_fee, net_disbursed_amount, 
+                SELECT id, store_id, status, gross_amount, banking_fee, net_disbursed_amount,
                        currency, bank_operation_number, scheduled_for, processed_at, created_at
                 FROM merchant_payout_batches
                 WHERE store_id = ?
                 ORDER BY created_at DESC
-                LIMIT 50
+                LIMIT ? OFFSET ?
                 """;
 
-        return jdbcTemplate.query(sql, (rs, rowNum) -> new MerchantPayoutBatchResponse(
+        List<MerchantPayoutBatchResponse> items = jdbcTemplate.query(sql, (rs, rowNum) -> new MerchantPayoutBatchResponse(
                 UUID.fromString(rs.getString("id")),
                 UUID.fromString(rs.getString("store_id")),
                 rs.getString("status"),
@@ -96,7 +113,9 @@ public class MerchantBillingQueryService {
                 rs.getObject("scheduled_for", LocalDate.class),
                 rs.getTimestamp("processed_at") != null ? rs.getTimestamp("processed_at").toInstant() : null,
                 rs.getTimestamp("created_at") != null ? rs.getTimestamp("created_at").toInstant() : null
-        ), storeId);
+        ), storeId, safeSize, offset);
+
+        return BillingPageResponse.of(items, safePage, safeSize, totalElements);
     }
 
     @Transactional(readOnly = true)

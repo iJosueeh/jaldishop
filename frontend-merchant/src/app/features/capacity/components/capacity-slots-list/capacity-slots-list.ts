@@ -11,9 +11,10 @@ import {
   matDeleteOutline,
 } from '@ng-icons/material-symbols/outline';
 import { CapacityConfiguration } from '../../../../core/models/capacity.models';
+import { SkeletonCardGridComponent } from '../../../../shared/components/skeleton-loader';
 
 @Component({
-  imports: [NgIcon],
+  imports: [NgIcon, SkeletonCardGridComponent],
   providers: [
     provideIcons({
       matAlarmOutline,

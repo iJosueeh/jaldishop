@@ -94,4 +94,30 @@ class CreateProductServiceTest {
         );
         verify(productRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Should persist multiple images in product_images on creation")
+    void shouldPersistMultipleImagesOnCreation() {
+        var command = new CreateProductCommand(
+                storeId,
+                categoryId,
+                "Brownies",
+                "brownies",
+                "Desc",
+                null,
+                java.util.List.of("https://cdn.example.com/a.jpg", "https://cdn.example.com/b.jpg")
+        );
+        Category mockCategory = Category.create(storeId, "Postres", "Desc");
+
+        when(categoryRepository.findByIdAndStoreId(categoryId, storeId)).thenReturn(Optional.of(mockCategory));
+        when(productRepository.existsByStoreIdAndSlug(storeId, "brownies")).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Product created = createProductService.execute(command);
+        assertEquals("https://cdn.example.com/a.jpg", created.getImageUrl());
+        verify(productRepository).replaceProductImages(
+                created.getId(),
+                java.util.List.of("https://cdn.example.com/a.jpg", "https://cdn.example.com/b.jpg")
+        );
+    }
 }

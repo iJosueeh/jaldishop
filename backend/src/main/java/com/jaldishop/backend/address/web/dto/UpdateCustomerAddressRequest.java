@@ -1,5 +1,10 @@
 package com.jaldishop.backend.address.web.dto;
 
+import com.jaldishop.backend.shared.domain.LocationSource;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -42,7 +47,32 @@ public record UpdateCustomerAddressRequest(
         @Size(max = 300, message = "La referencia no puede exceder los 300 caracteres.")
         String reference,
 
+        @DecimalMin(value = "-90.0", message = "La latitud debe estar entre -90 y 90.")
+        @DecimalMax(value = "90.0", message = "La latitud debe estar entre -90 y 90.")
         BigDecimal latitude,
+
+        @DecimalMin(value = "-180.0", message = "La longitud debe estar entre -180 y 180.")
+        @DecimalMax(value = "180.0", message = "La longitud debe estar entre -180 y 180.")
         BigDecimal longitude,
+
+        @Min(value = 0, message = "La precisión en metros no puede ser negativa.")
+        Integer locationAccuracyMeters,
+
+        LocationSource locationSource,
+
         boolean isDefault
-) {}
+) {
+    public UpdateCustomerAddressRequest(
+            String alias, String recipientName, String recipientPhone, String streetAddress,
+            String department, String province, String district, String ubigeoCode,
+            String reference, BigDecimal latitude, BigDecimal longitude, boolean isDefault
+    ) {
+        this(alias, recipientName, recipientPhone, streetAddress, department, province, district,
+                ubigeoCode, reference, latitude, longitude, null, null, isDefault);
+    }
+
+    @AssertTrue(message = "Latitud y longitud deben enviarse juntas.")
+    public boolean isCoordinatesPairValid() {
+        return (latitude == null) == (longitude == null);
+    }
+}

@@ -1,4 +1,5 @@
-import { Component, effect, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, effect, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, Validators } from '@angular/forms';
 import { ProfileService } from '../../core/services/profile.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -7,12 +8,13 @@ import { UpdateUserProfileRequest } from '../../core/models/user-profile.models'
 import { ProfileInfoCard } from './components/profile-info-card/profile-info-card';
 import { ProfileSecurityCard } from './components/profile-security-card/profile-security-card';
 import { StoreService } from '../../core/services/store.service';
+import { SkeletonBlockComponent } from '../../shared/components/skeleton-loader';
 
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { matCheckOutline } from '@ng-icons/material-symbols/outline';
 
 @Component({
-  imports: [ProfileInfoCard, ProfileSecurityCard, NgIcon],
+  imports: [ProfileInfoCard, ProfileSecurityCard, NgIcon, SkeletonBlockComponent],
   providers: [
     provideIcons({
       matCheckOutline,
@@ -28,6 +30,7 @@ export class Profile implements OnInit {
   readonly storeService = inject(StoreService);
   private readonly toastService = inject(ToastService);
   private readonly errorHandler = inject(ErrorHandlerService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly profileForm = this.fb.group({
     firstName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -37,7 +40,7 @@ export class Profile implements OnInit {
 
   private readonly _syncProfileEffect = effect(() => {
     const profile = this.profileService.currentProfile();
-    if (profile) {
+    if (profile && !this.profileForm.dirty) {
       this.profileForm.patchValue({
         firstName: profile.firstName || '',
         lastName: profile.lastName || '',
@@ -48,12 +51,15 @@ export class Profile implements OnInit {
 
   ngOnInit(): void {
     if (!this.profileService.currentProfile()) {
-      this.profileService.getMyProfile().subscribe({
-        error: (err) => {
-          const normalized = this.errorHandler.normalize(err);
-          this.toastService.error(normalized.message);
-        },
-      });
+      this.profileService
+        .getMyProfile()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          error: (err) => {
+            const normalized = this.errorHandler.normalize(err);
+            this.toastService.error(normalized.message);
+          },
+        });
     }
   }
 
@@ -69,7 +75,7 @@ export class Profile implements OnInit {
   }
 
   onSaveProfile(): void {
-    if (this.profileForm.invalid || this.profileService.isLoading()) {
+    if (this.profileForm.invalid || (this.profileService.isSaving?.() ?? this.profileService.isLoading())) {
       this.profileForm.markAllAsTouched();
       return;
     }
@@ -87,14 +93,18 @@ export class Profile implements OnInit {
       phone: normalizedPhone,
     };
 
-    this.profileService.updateProfile(request).subscribe({
-      next: () => {
-        this.toastService.success('Tu informacion personal se ha guardado correctamente.');
-      },
-      error: (err) => {
-        const normalized = this.errorHandler.normalize(err);
-        this.toastService.error(normalized.message);
-      },
-    });
+    this.profileService
+      .updateProfile(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.profileForm.markAsPristine();
+          this.toastService.success('Tu informacion personal se ha guardado correctamente.');
+        },
+        error: (err) => {
+          const normalized = this.errorHandler.normalize(err);
+          this.toastService.error(normalized.message);
+        },
+      });
   }
 }

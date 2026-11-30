@@ -25,24 +25,19 @@
 
   <!-- Estado de Carga (Skeleton) -->
   @if (isLoading()) {
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-      @for (i of [1, 2, 3, 4]; track i) {
-        <div class="p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/20 animate-pulse flex flex-col gap-3">
-          <div class="flex items-center justify-between">
-            <div class="w-28 h-5 bg-surface-container-high rounded-md"></div>
-            <div class="w-16 h-5 bg-surface-container-high rounded-full"></div>
-          </div>
-          <div class="w-48 h-4 bg-surface-container-high rounded-md"></div>
-          <div class="w-36 h-3 bg-surface-container-high rounded-md"></div>
-        </div>
-      }
-    </div>
+    <app-skeleton-card-grid
+      variant="exception"
+      [count]="4"
+      gridClass="grid grid-cols-1 md:grid-cols-2 gap-3.5"
+      label="Cargando excepciones de capacidad..."
+    />
   } @else {
     <!-- Listado de Excepciones Configurada -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-      @for (exc of exceptions(); track exc.id) {
+      @for (exc of exceptions(); track exc.id; let i = $index) {
         <article
-          class="p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex flex-col justify-between gap-4 hover:border-primary-container/30 transition-all"
+          [style.--stagger-index]="i"
+          class="p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 shadow-xs flex flex-col justify-between gap-4 hover:border-primary-container/30 transition-all data-enter data-stagger-item"
         >
           <div class="flex flex-col gap-2.5">
             <!-- Fila Superior: Fecha y Badge de Estado -->

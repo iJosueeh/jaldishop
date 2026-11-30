@@ -1,7 +1,10 @@
 package com.jaldishop.backend.address.infrastructure.persistence.entity;
 
+import com.jaldishop.backend.shared.domain.LocationSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -53,6 +56,13 @@ public class CustomerAddressEntity {
     @Column(name = "longitude", precision = 9, scale = 6)
     private BigDecimal longitude;
 
+    @Column(name = "location_accuracy_meters")
+    private Integer locationAccuracyMeters;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "location_source", length = 30)
+    private LocationSource locationSource;
+
     @Column(name = "is_default", nullable = false)
     private boolean isDefault;
 
@@ -69,6 +79,15 @@ public class CustomerAddressEntity {
                                  String streetAddress, String department, String province, String district,
                                  String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
                                  boolean isDefault, Instant createdAt, Instant updatedAt) {
+        this(id, userId, alias, recipientName, recipientPhone, streetAddress, department, province, district,
+                ubigeoCode, reference, latitude, longitude, null, null, isDefault, createdAt, updatedAt);
+    }
+
+    public CustomerAddressEntity(UUID id, UUID userId, String alias, String recipientName, String recipientPhone,
+                                 String streetAddress, String department, String province, String district,
+                                 String ubigeoCode, String reference, BigDecimal latitude, BigDecimal longitude,
+                                 Integer locationAccuracyMeters, LocationSource locationSource,
+                                 boolean isDefault, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.userId = userId;
         this.alias = alias;
@@ -82,6 +101,8 @@ public class CustomerAddressEntity {
         this.reference = reference;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.locationAccuracyMeters = locationAccuracyMeters;
+        this.locationSource = locationSource;
         this.isDefault = isDefault;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -181,6 +202,22 @@ public class CustomerAddressEntity {
 
     public void setLongitude(BigDecimal longitude) {
         this.longitude = longitude;
+    }
+
+    public Integer getLocationAccuracyMeters() {
+        return locationAccuracyMeters;
+    }
+
+    public void setLocationAccuracyMeters(Integer locationAccuracyMeters) {
+        this.locationAccuracyMeters = locationAccuracyMeters;
+    }
+
+    public LocationSource getLocationSource() {
+        return locationSource;
+    }
+
+    public void setLocationSource(LocationSource locationSource) {
+        this.locationSource = locationSource;
     }
 
     public boolean isDefault() {

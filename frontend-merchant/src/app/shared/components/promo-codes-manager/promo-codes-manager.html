@@ -20,6 +20,24 @@
     </button>
   </div>
 
+  <!-- KPIs Reactivos -->
+  @if (!isLoading() && promos().length > 0) {
+    <div class="grid grid-cols-3 gap-3">
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Total</span>
+        <p class="text-lg font-black text-on-surface tabular-nums mt-0.5">{{ kpis().total }}</p>
+      </div>
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Activos</span>
+        <p class="text-lg font-black text-emerald-700 tabular-nums mt-0.5">{{ kpis().active }}</p>
+      </div>
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Pausados / Vencidos</span>
+        <p class="text-lg font-black text-on-surface-variant tabular-nums mt-0.5">{{ kpis().inactive }}</p>
+      </div>
+    </div>
+  }
+
   @if (errorMessage()) {
     <div
       role="alert"
@@ -39,9 +57,7 @@
   <!-- Tabla Operativa -->
   <div class="rounded-2xl border border-outline-variant bg-surface-container-lowest overflow-hidden">
     @if (isLoading()) {
-      <div class="p-8 text-center text-sm text-on-surface-variant">
-        Cargando códigos promocionales...
-      </div>
+      <app-skeleton-table [rows]="5" [showAvatar]="false" label="Cargando códigos promocionales..." />
     } @else if (promos().length === 0) {
       <div class="p-10 text-center flex flex-col items-center gap-3">
         <div class="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant">
@@ -68,8 +84,9 @@
     } @else {
       <!-- Vista Móvil (< md): Lista compacta sin scroll horizontal -->
       <ul class="divide-y divide-outline-variant md:hidden">
-        @for (promo of promos(); track promo.id) {
+        @for (promo of pagedPromos(); track promo.id) {
           @let status = getStatus(promo);
+          @let isRowBusy = promoService.mutatingIds().has(promo.id) || promoService.deletingIds().has(promo.id);
           <li class="p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
@@ -150,23 +167,26 @@
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/60">
               <button
                 type="button"
+                [disabled]="isRowBusy"
                 (click)="toggleActive(promo)"
-                class="flex-1 py-2 px-3 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                class="flex-1 py-2 px-3 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {{ promo.active ? 'Pausar' : 'Activar' }}
               </button>
               <button
                 type="button"
+                [disabled]="isRowBusy"
                 (click)="openEditModal(promo)"
-                class="py-2 px-3 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                class="py-2 px-3 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50"
               >
                 Editar
               </button>
               <button
                 type="button"
+                [disabled]="isRowBusy"
                 (click)="deletePromo(promo)"
                 [attr.aria-label]="'Eliminar ' + promo.code"
-                class="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                class="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <ng-icon name="matDeleteOutline" class="text-[18px]" />
               </button>
@@ -192,8 +212,9 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-outline-variant">
-            @for (promo of promos(); track promo.id) {
+            @for (promo of pagedPromos(); track promo.id) {
               @let status = getStatus(promo);
+              @let isRowBusy = promoService.mutatingIds().has(promo.id) || promoService.deletingIds().has(promo.id);
               <tr class="hover:bg-surface-container-low/50 transition-colors">
                 <td class="py-3 px-4">
                   <div class="flex items-center gap-2">
@@ -272,24 +293,27 @@
                   <div class="flex items-center justify-end gap-1.5">
                     <button
                       type="button"
+                      [disabled]="isRowBusy"
                       (click)="toggleActive(promo)"
-                      class="px-2.5 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                      class="px-2.5 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {{ promo.active ? 'Pausar' : 'Activar' }}
                     </button>
                     <button
                       type="button"
+                      [disabled]="isRowBusy"
                       (click)="openEditModal(promo)"
                       [attr.aria-label]="'Editar ' + promo.code"
-                      class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                      class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <ng-icon name="matEditOutline" class="text-[18px]" />
                     </button>
                     <button
                       type="button"
+                      [disabled]="isRowBusy"
                       (click)="deletePromo(promo)"
                       [attr.aria-label]="'Eliminar ' + promo.code"
-                      class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <ng-icon name="matDeleteOutline" class="text-[18px]" />
                     </button>
@@ -302,7 +326,29 @@
       </div>
     }
   </div>
+
+  @if (!isLoading() && promos().length > pageSize()) {
+    <app-pagination
+      [currentPage]="currentPage()"
+      [totalItems]="promos().length"
+      [pageSize]="pageSize()"
+      itemLabel="códigos promocionales"
+      (pageChange)="onPageChange($event)"
+    />
+  }
 </div>
+
+<app-confirm-modal
+  [isOpen]="isDeleteModalOpen()"
+  [isLoading]="isDeletingPromo()"
+  [closeOnConfirm]="false"
+  title="¿Eliminar código promocional?"
+  [message]="'Se eliminará el código ' + (promoToDelete()?.code ?? '') + '. Esta acción no se puede deshacer.'"
+  confirmText="Eliminar"
+  cancelText="Cancelar"
+  (confirm)="confirmDeletePromo()"
+  (cancel)="cancelDeletePromo()"
+/>
 
 <!-- Modal Creación / Edición -->
 @if (isModalOpen()) {

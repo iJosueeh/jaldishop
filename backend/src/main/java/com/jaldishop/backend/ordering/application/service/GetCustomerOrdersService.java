@@ -16,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Service
 public class GetCustomerOrdersService {
@@ -78,7 +80,10 @@ public class GetCustomerOrdersService {
     }
 
     private List<CustomerOrderSummaryResponse> mapOrders(List<Order> orders) {
-        Map<UUID, Store> storeCache = new ConcurrentHashMap<>();
+        Set<UUID> storeIds = orders.stream()
+                .map(Order::getStoreId)
+                .collect(Collectors.toSet());
+        Map<UUID, Store> storeCache = new ConcurrentHashMap<>(storeRepository.findAllByIds(storeIds));
 
         return orders.stream()
                 .map(order -> {

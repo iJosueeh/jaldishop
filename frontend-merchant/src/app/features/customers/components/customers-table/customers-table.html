@@ -1,23 +1,6 @@
 <div class="w-full bg-surface-container-lowest rounded-2xl border border-outline-variant/40 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
   @if (isLoading()) {
-    <!-- Loading skeleton -->
-    <div class="p-6 space-y-4">
-      @for (i of [1, 2, 3, 4, 5]; track i) {
-        <div class="flex items-center justify-between gap-4 animate-pulse">
-          <div class="flex items-center gap-3 w-1/3">
-            <div class="w-10 h-10 rounded-full bg-surface-container-high"></div>
-            <div class="space-y-2 flex-1">
-              <div class="h-4 bg-surface-container-high rounded w-3/4"></div>
-              <div class="h-3 bg-surface-container-high rounded w-1/2"></div>
-            </div>
-          </div>
-          <div class="h-6 bg-surface-container-high rounded-full w-20"></div>
-          <div class="h-4 bg-surface-container-high rounded w-24"></div>
-          <div class="h-4 bg-surface-container-high rounded w-28"></div>
-          <div class="h-8 bg-surface-container-high rounded-xl w-24"></div>
-        </div>
-      }
-    </div>
+    <app-skeleton-table [rows]="5" [showAvatar]="true" avatarRounded="full" label="Cargando clientes..." />
   } @else if (customers().length === 0) {
     <!-- Empty State -->
     <div class="py-16 px-6 text-center flex flex-col items-center justify-center">
@@ -53,8 +36,8 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-outline-variant/20 text-sm">
-          @for (customer of customers(); track customer.userId) {
-            <tr class="hover:bg-surface-container-low/30 transition-colors group">
+          @for (customer of customers(); track customer.userId; let i = $index) {
+            <tr class="hover:bg-surface-container-low/30 transition-colors group data-enter data-stagger-item cv-auto-row" [style.--stagger-index]="i">
               <!-- Cliente -->
               <td class="py-4 px-6">
                 <div class="flex items-center gap-3">

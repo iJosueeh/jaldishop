@@ -77,4 +77,43 @@ describe('ProductCard', () => {
 
     expect(prevSpy).toHaveBeenCalledWith(mockProduct);
   });
+
+  it('no debe mostrar Agotado cuando tracksInventory es true pero stockCount aún no se hidrata', () => {
+    fixture.componentRef.setInput('product', {
+      ...mockProduct,
+      quotaToday: undefined,
+      stockCount: undefined,
+      variants: [
+        {
+          id: 'var-1',
+          productId: 'prod-1',
+          presentationName: 'Caja',
+          sku: 'SKU-1',
+          priceAmount: 58,
+          priceCurrency: 'PEN',
+          tracksInventory: true,
+          status: 'ACTIVE',
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    expect(component.stockInfo().isOutOfStock).toBe(false);
+    expect(component.stockInfo().label).toBe('Con stock');
+  });
+
+  it('debe distinguir Stock bajo de Agotado cuando hay unidades disponibles', () => {
+    fixture.componentRef.setInput('product', {
+      ...mockProduct,
+      quotaToday: undefined,
+      stockCount: 5,
+      hasStockIssue: false,
+      isLowStock: true,
+    });
+    fixture.detectChanges();
+
+    expect(component.stockInfo().isOutOfStock).toBe(false);
+    expect(component.stockInfo().isLowStock).toBe(true);
+    expect(component.stockInfo().label).toBe('5 disponibles · Stock bajo');
+  });
 });

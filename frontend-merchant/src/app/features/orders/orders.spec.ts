@@ -338,4 +338,27 @@ describe('Orders', () => {
     component.ngOnInit();
     expect(loadOrdersSpy).toHaveBeenCalledWith(0, component.pageSize(), component.activeTab(), 'store-123');
   });
+
+  it('debe abrir el drawer desde caché sin activar isDetailLoading y reflejar drawerOrder de inmediato', () => {
+    component.storeService.currentStore.set({ id: 'store-123', name: 'Mi Tienda' } as any);
+    orderService['setDetailCache']('store-123', mockOrders[0].id, {
+      id: mockOrders[0].id,
+      orderNumber: mockOrders[0].orderNumber,
+      customerName: 'Cliente Cacheado',
+      icon: 'matRestaurantOutline',
+      itemSummary: '1x Brownie',
+      deliveryMode: 'DELIVERY',
+      scheduledTime: '12:00',
+      deliveryTimeLabel: '12:00 - 13:00',
+      isUrgent: false,
+      status: mockOrders[0].status,
+      totalAmount: mockOrders[0].totalAmount,
+    }, false);
+
+    component.onOpenDetails(mockOrders[0]);
+
+    expect(orderService.isDrawerOpen()).toBe(true);
+    expect(orderService.isDetailLoading()).toBe(false);
+    expect(component.drawerOrder()?.customerName).toBe('Cliente Cacheado');
+  });
 });

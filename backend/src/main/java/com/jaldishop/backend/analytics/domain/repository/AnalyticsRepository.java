@@ -22,4 +22,20 @@ public interface AnalyticsRepository {
     CapacityDemandSummary findCapacityDemand(PeriodFilter period, UUID storeId);
 
     CustomerSpendingSummary findCustomerSpending(PeriodFilter period, UUID userId);
+
+    default List<DailyAnalyticsPoint> findMerchantDailySeries(PeriodFilter period, UUID storeId) {
+        return List.of();
+    }
+
+    default CommissionSummary findMerchantCommissionSummary(PeriodFilter period, UUID storeId) {
+        return CommissionSummary.empty();
+    }
+
+    default MerchantAnalyticsDistributions findMerchantDistributions(PeriodFilter period, UUID storeId) {
+        return MerchantAnalyticsDistributions.empty();
+    }
+
+    default PreviousPeriodSummary findMerchantPreviousPeriodSummary(PeriodFilter period, UUID storeId) {
+        return PreviousPeriodSummary.empty();
+    }
 }

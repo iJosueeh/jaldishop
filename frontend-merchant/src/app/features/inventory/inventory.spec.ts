@@ -160,32 +160,9 @@ describe('Inventory Component', () => {
     expect(component.selectedVariantForStock()).toBeNull();
   });
 
-  it('debe abrir y cerrar el modal de umbral de stock', () => {
-    const item = mockItems[0];
-    component.openThresholdModal(item);
-
-    expect(component.isThresholdModalOpen()).toBe(true);
-    expect(component.selectedVariantForThreshold()).toEqual(item);
-
-    component.closeThresholdModal();
-
-    expect(component.isThresholdModalOpen()).toBe(false);
-    expect(component.selectedVariantForThreshold()).toBeNull();
-  });
-
   it('debe mostrar toast de éxito al guardar stock', () => {
     component.onStockSaved(mockItems[0]);
     expect(toastService.success).toHaveBeenCalledWith('Stock físico actualizado a 50 unidades.');
-  });
-
-  it('debe mostrar toast de éxito al guardar umbral numérico y null', () => {
-    component.onThresholdSaved(mockItems[0]);
-    expect(toastService.success).toHaveBeenCalledWith(
-      'Umbral de stock bajo actualizado a 10 unidades.',
-    );
-
-    component.onThresholdSaved(mockItems[2]);
-    expect(toastService.success).toHaveBeenCalledWith('Alerta de stock bajo desactivada.');
   });
 
   it('debe refrescar forzando llamada y mostrar feedback', () => {

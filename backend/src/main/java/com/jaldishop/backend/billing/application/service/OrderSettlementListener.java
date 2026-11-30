@@ -98,6 +98,8 @@ public class OrderSettlementListener {
                 policy
         );
 
+        persistBreakdown(breakdown, policy != null ? policy.id() : null);
+
         BigDecimal currentBalance = jdbcTemplate.queryForObject(
                 "SELECT COALESCE(SUM(credit_amount - debit_amount), 0) FROM merchant_payout_ledgers WHERE store_id = ?",
                 BigDecimal.class,
@@ -152,6 +154,41 @@ public class OrderSettlementListener {
                     "COMM_" + orderId
             );
         }
+    }
+
+    private void persistBreakdown(PaymentBreakdown breakdown, String feePolicyId) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO order_payment_breakdowns (
+                    order_id, store_id, user_id, delivery_mode, payment_method,
+                    subtotal_amount, delivery_fee,
+                    platform_fee, platform_fee_base, platform_fee_igv,
+                    merchant_commission_base, merchant_commission_igv, merchant_commission_total,
+                    total_paid_by_customer, merchant_net_amount, gateway_fee_estimated,
+                    currency, fee_policy_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (order_id) DO NOTHING
+                """,
+                breakdown.orderId(),
+                breakdown.storeId(),
+                breakdown.userId(),
+                breakdown.deliveryMode().name(),
+                breakdown.paymentMethod(),
+                breakdown.subtotalAmount().amount(),
+                breakdown.deliveryFee().amount(),
+                breakdown.platformFee().amount(),
+                breakdown.platformFeeBase().amount(),
+                breakdown.platformFeeIgv().amount(),
+                breakdown.merchantCommissionBase().amount(),
+                breakdown.merchantCommissionIgv().amount(),
+                breakdown.merchantCommissionTotal().amount(),
+                breakdown.totalPaidByCustomer().amount(),
+                breakdown.merchantNetAmount().amount(),
+                breakdown.gatewayFeeEstimated().amount(),
+                breakdown.subtotalAmount().currency(),
+                feePolicyId
+        );
     }
 
     private void insertLedgerEntry(
