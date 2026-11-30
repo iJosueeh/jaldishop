@@ -36,7 +36,7 @@ public class PlatformFeePolicyAdapter implements FeePolicyProvider {
                 .max(BigDecimal.ZERO);
 
         return new FeePolicy(
-                "DYNAMIC_PLATFORM_POLICY",
+                "DEFAULT_PERU_COMMERCE",
                 "Política Dinámica de la Plataforma",
                 takeRatePct,
                 cashTakeRatePct,
