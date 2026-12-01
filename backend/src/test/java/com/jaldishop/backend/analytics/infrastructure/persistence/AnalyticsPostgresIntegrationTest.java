@@ -377,13 +377,13 @@ class AnalyticsPostgresIntegrationTest {
     void scenario10_partialRefundCompatibility() throws SQLException {
         ensureUserAndStore(USER_ID_1, STORE_A, "Store A");
 
-        ZonedDateTime decDate = ZonedDateTime.of(2026, 12, 1, 10, 0, 0, 0, LIMA);
-        UUID capResId = insertCapacityReservation(STORE_A, USER_ID_1, LocalDate.of(2026, 12, 1), "COMMITTED");
+        ZonedDateTime decDate = ZonedDateTime.of(2028, 12, 1, 10, 0, 0, 0, LIMA);
+        UUID capResId = insertCapacityReservation(STORE_A, USER_ID_1, LocalDate.of(2028, 12, 1), "COMMITTED");
         UUID paymentId = insertPayment(capResId, new BigDecimal("200.00"), "APPROVED", decDate.toInstant(),
                 "COMPLETED", new BigDecimal("50.00"), decDate.toInstant()); // Reembolso parcial de 50.00 de 200.00
         insertOrder(STORE_A, USER_ID_1, paymentId, capResId, "CONFIRMED", new BigDecimal("200.00"), decDate.toInstant());
 
-        PeriodFilter period = PeriodFilter.of(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
+        PeriodFilter period = PeriodFilter.of(LocalDate.of(2028, 12, 1), LocalDate.of(2028, 12, 1));
         FinancialSummary fin = repository.findFinancialSummary(period, STORE_A, null);
 
         assertThat(fin.grossInflowAmount()).isEqualTo(new BigDecimal("200.00"));
@@ -397,8 +397,8 @@ class AnalyticsPostgresIntegrationTest {
     void scenario11_multiItemsOrderDoesNotDuplicatePayments() throws SQLException {
         ensureUserAndStore(USER_ID_1, STORE_A, "Store A");
 
-        ZonedDateTime date = ZonedDateTime.of(2026, 12, 10, 15, 0, 0, 0, LIMA);
-        UUID capRes = insertCapacityReservation(STORE_A, USER_ID_1, LocalDate.of(2026, 12, 10), "COMMITTED");
+        ZonedDateTime date = ZonedDateTime.of(2028, 12, 10, 15, 0, 0, 0, LIMA);
+        UUID capRes = insertCapacityReservation(STORE_A, USER_ID_1, LocalDate.of(2028, 12, 10), "COMMITTED");
         UUID pay = insertPayment(capRes, new BigDecimal("100.00"), "APPROVED", date.toInstant(), "NOT_REQUIRED", null, null);
         UUID order = insertOrder(STORE_A, USER_ID_1, pay, capRes, "CONFIRMED", new BigDecimal("100.00"), date.toInstant());
 
@@ -410,7 +410,7 @@ class AnalyticsPostgresIntegrationTest {
         insertOrderItem(order, STORE_A, var2, "Torta de Chocolate Artesanal", "Porción Individual", 1, new BigDecimal("30.00"), new BigDecimal("30.00"));
         insertOrderItem(order, STORE_A, var3, "Cheesecake de Frutos Rojos", "Porción Individual", 1, new BigDecimal("40.00"), new BigDecimal("40.00"));
 
-        PeriodFilter period = PeriodFilter.of(LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10));
+        PeriodFilter period = PeriodFilter.of(LocalDate.of(2028, 12, 10), LocalDate.of(2028, 12, 10));
 
         FinancialSummary fin = repository.findFinancialSummary(period, STORE_A, null);
         CommercialSummary comm = repository.findCommercialSummary(period, STORE_A, null);
