@@ -22,11 +22,11 @@ import java.util.Set;
 /**
  * Shared SSRF-safe callback URL validation, local mailbox persistence, and Resend HTTP delivery.
  */
-final class MailDeliverySupport {
+public final class MailDeliverySupport {
 
     private MailDeliverySupport() {}
 
-    static void validateMailMode(String mode, Environment env, String invalidModeMessage) {
+    public static void validateMailMode(String mode, Environment env, String invalidModeMessage) {
         if (!Set.of("disabled", "local", "resend").contains(mode)) {
             throw new IllegalStateException(invalidModeMessage);
         }
@@ -35,7 +35,7 @@ final class MailDeliverySupport {
         }
     }
 
-    static String required(Environment env, String key) {
+    public static String required(Environment env, String key) {
         String value = env.getProperty(key);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("Falta configuración de correo: " + key);
@@ -43,7 +43,7 @@ final class MailDeliverySupport {
         return value;
     }
 
-    static RestClient createResendClient(String apiKey) {
+    public static RestClient createResendClient(String apiKey) {
         var factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
         );
@@ -55,7 +55,7 @@ final class MailDeliverySupport {
                 .build();
     }
 
-    static void writeLocalMail(Path mailbox, String rawMessage) {
+    public static void writeLocalMail(Path mailbox, String rawMessage) {
         try {
             Files.createDirectories(mailbox, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             Files.setPosixFilePermissions(mailbox, PosixFilePermissions.fromString("rwx------"));
@@ -67,7 +67,7 @@ final class MailDeliverySupport {
         }
     }
 
-    static void sendViaResend(RestClient provider, Object payload, String rejectedMessage, String failedMessage) {
+    public static void sendViaResend(RestClient provider, Object payload, String rejectedMessage, String failedMessage) {
         // Discard provider error bodies: they may echo the message containing the token.
         try {
             provider.post()
