@@ -15,6 +15,7 @@ import com.jaldishop.backend.shared.exception.ConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -52,8 +53,8 @@ public class PaymentOrderReconciliationProcessor {
     private final PaymentIncidenceRepository incidenceRepository;
     private final OrderRepository orderRepository;
     private final TransactionTemplate requiresNewTransactionTemplate;
+    private final int openOrderCooldownSeconds;
 
-    @Autowired
     public PaymentOrderReconciliationProcessor(
             PaymentRepository paymentRepository,
             PaymentAttemptRepository paymentAttemptRepository,
@@ -65,6 +66,23 @@ public class PaymentOrderReconciliationProcessor {
             MercadoPagoResourceValidator resourceValidator,
             PaymentIncidenceRepository incidenceRepository
     ) {
+        this(paymentRepository, paymentAttemptRepository, mercadoPagoGateway, persistenceService,
+                commercialProcessor, orderRepository, transactionManager, resourceValidator, incidenceRepository, 20);
+    }
+
+    @Autowired
+    public PaymentOrderReconciliationProcessor(
+            PaymentRepository paymentRepository,
+            PaymentAttemptRepository paymentAttemptRepository,
+            MercadoPagoGateway mercadoPagoGateway,
+            PaymentWebhookPersistenceService persistenceService,
+            PaymentReconciliationProcessor commercialProcessor,
+            OrderRepository orderRepository,
+            PlatformTransactionManager transactionManager,
+            MercadoPagoResourceValidator resourceValidator,
+            PaymentIncidenceRepository incidenceRepository,
+            @Value("${app.payment.reconciliation.orders-open-cooldown-seconds:20}") int openOrderCooldownSeconds
+    ) {
         this.paymentRepository = paymentRepository;
         this.paymentAttemptRepository = paymentAttemptRepository;
         this.mercadoPagoGateway = mercadoPagoGateway;
@@ -75,6 +93,7 @@ public class PaymentOrderReconciliationProcessor {
         this.orderRepository = orderRepository;
         this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.openOrderCooldownSeconds = Math.max(0, openOrderCooldownSeconds);
     }
 
     /**
@@ -221,10 +240,15 @@ public class PaymentOrderReconciliationProcessor {
                 return new FinancialReconciliationOutcome(FinancialReconciliationStatus.CANCELLED_OR_EXPIRED, remoteOrder.status(), null, "Orden cancelada/expirada");
             }
 
-            // Orden created / abierta: permanece abierta esperando pago
-            attempt.releaseReconciliationLease(now);
+            // Orden created / abierta: permanece abierta esperando pago (aplicar cooldown antes de re-consultar)
+            if (openOrderCooldownSeconds > 0) {
+                attempt.deferReconciliationUntil(now.plusSeconds(openOrderCooldownSeconds), now);
+            } else {
+                attempt.releaseReconciliationLease(now);
+            }
             paymentAttemptRepository.save(attempt);
-            log.info("Orden {} permanece abierta en Mercado Pago ({}) sin transacciones. Estado local preservado.", claim.providerOrderId(), remoteOrder.status());
+            log.info("Orden {} permanece abierta en Mercado Pago ({}) sin transacciones. Estado local preservado (cooldown={}s).",
+                    claim.providerOrderId(), remoteOrder.status(), openOrderCooldownSeconds);
             return new FinancialReconciliationOutcome(FinancialReconciliationStatus.ORDER_OPEN, remoteOrder.status(), null, "Orden abierta sin pagos");
         }
 
