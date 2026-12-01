@@ -66,10 +66,9 @@ export function CartPageClient() {
       queryFn: () => cartService.get(entry.id),
       enabled: authenticated,
       retry: false,
-      staleTime: 0,
-      gcTime: 0,
-      refetchOnMount: 'always' as const,
-      refetchOnWindowFocus: 'always' as const,
+      staleTime: 30_000,
+      refetchOnMount: true,
+      refetchOnWindowFocus: false,
     })),
   });
 
@@ -78,7 +77,7 @@ export function CartPageClient() {
       recentStores.map((entry, idx) => ({
         store: entry,
         cart: storeCartQueries[idx]?.data,
-        isLoading: Boolean(storeCartQueries[idx]?.isLoading),
+        isLoading: Boolean(storeCartQueries[idx]?.isPending),
       })),
     [recentStores, storeCartQueries]
   );

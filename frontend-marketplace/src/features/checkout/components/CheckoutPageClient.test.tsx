@@ -11,9 +11,11 @@ import { customerAddressService } from '@/features/customer/services/customerAdd
 import { useCustomerProfile } from '@/features/customer/hooks/useCustomerProfile';
 import { checkoutService } from '../services/checkoutService';
 
+const pushMock = vi.fn();
+
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('store=toddy'),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
 }));
 
 vi.mock('@/features/storefront/cart/services/cartService', () => ({
@@ -131,21 +133,37 @@ const mockAddress = {
   longitude: -77.03,
 };
 
-function renderCheckout() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <StorefrontCartProvider>
-        <CheckoutPageClient />
-      </StorefrontCartProvider>
-    </QueryClientProvider>
-  );
+function renderCheckout(existingClient?: QueryClient) {
+  const client = existingClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <StorefrontCartProvider>
+          <CheckoutPageClient />
+        </StorefrontCartProvider>
+      </QueryClientProvider>
+    ),
+  };
 }
 
 describe('CheckoutPageClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
+    vi.mocked(useCustomerProfile).mockReturnValue({
+      data: {
+        id: 'user-1',
+        email: 'juan.perez@example.com',
+        firstName: 'Juan',
+        lastName: 'Pérez',
+        phone: '987654321',
+        status: 'ACTIVE',
+        roles: ['CUSTOMER'],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    } as ReturnType<typeof useCustomerProfile>);
     vi.mocked(customerSessionService.get).mockResolvedValue({ authenticated: true });
     vi.mocked(storeService.getStoreBySlugClient).mockResolvedValue(mockStore);
     vi.mocked(storeService.getPublicStoreSettingsClient).mockResolvedValue(mockSettings);
@@ -277,5 +295,115 @@ describe('CheckoutPageClient', () => {
 
     expect(await screen.findByText('No puedes comprar en tu propia tienda')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reservar y pagar con Mercado Pago/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps form mounted and preserves typed values during window blur/focus and background cart refetch', async () => {
+    const { client } = renderCheckout();
+
+    const emailInput = (await screen.findByLabelText(/Correo electrónico/i)) as HTMLInputElement;
+    const dniInput = screen.getByLabelText(/DNI \/ RUC/i) as HTMLInputElement;
+    const notesInput = screen.getByLabelText(/Notas para el comercio/i) as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole('button', { name: /¿Tienes un código de descuento\?/i }));
+    const promoInput = screen.getByLabelText(/Código de descuento/i) as HTMLInputElement;
+
+    fireEvent.change(emailInput, { target: { value: 'custom@correo.com' } });
+    fireEvent.change(dniInput, { target: { value: '87654321' } });
+    fireEvent.change(notesInput, { target: { value: 'Sin cebolla' } });
+    fireEvent.change(promoInput, { target: { value: 'PROMO10' } });
+
+    let resolveRefetch!: (val: typeof mockCart) => void;
+    vi.mocked(cartService.get).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRefetch = resolve;
+        })
+    );
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+    void client.invalidateQueries({ queryKey: ['customer-cart', 'store-1'] });
+
+    // Form must stay mounted while background refetch is in-flight
+    expect(screen.queryByText('Preparando tu checkout...')).not.toBeInTheDocument();
+    expect((screen.getByLabelText(/Correo electrónico/i) as HTMLInputElement).value).toBe('custom@correo.com');
+    expect((screen.getByLabelText(/DNI \/ RUC/i) as HTMLInputElement).value).toBe('87654321');
+    expect((screen.getByLabelText(/Notas para el comercio/i) as HTMLTextAreaElement).value).toBe('Sin cebolla');
+    expect((screen.getByLabelText(/Código de descuento/i) as HTMLInputElement).value).toBe('PROMO10');
+
+    resolveRefetch(mockCart);
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Correo electrónico/i) as HTMLInputElement).value).toBe('custom@correo.com');
+    });
+  });
+
+  it('restores full checkout draft across remount without profile autofill or default address overwriting', async () => {
+    vi.mocked(storeService.getStoreBySlugClient).mockResolvedValue({
+      ...mockStore,
+      canIssueInvoices: true,
+    });
+
+    const first = renderCheckout();
+
+    const emailInput = (await screen.findByLabelText(/Correo electrónico/i)) as HTMLInputElement;
+    fireEvent.change(emailInput, { target: { value: 'mi@empresa.com' } });
+
+    const facturaBtn = screen.getByRole('button', { name: /Factura Electrónica/i });
+    fireEvent.click(facturaBtn);
+
+    const rucInput = screen.getByLabelText(/RUC del receptor/i) as HTMLInputElement;
+    const razonInput = screen.getByLabelText(/Razón Social/i) as HTMLInputElement;
+    fireEvent.change(rucInput, { target: { value: '20100070970' } });
+    fireEvent.change(razonInput, { target: { value: 'MI EMPRESA SAC' } });
+
+    const notesInput = screen.getByLabelText(/Notas para el comercio/i) as HTMLTextAreaElement;
+    fireEvent.change(notesInput, { target: { value: 'Dejar en portería' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /¿Tienes un código de descuento\?/i }));
+    const promoInput = screen.getByLabelText(/Código de descuento/i) as HTMLInputElement;
+    fireEvent.change(promoInput, { target: { value: 'VERANO20' } });
+
+    const slotBtn = await screen.findByRole('button', { name: /14:00 - 15:00/i });
+    fireEvent.click(slotBtn);
+
+    const manualBtn = screen.getByRole('button', { name: /Usar otra dirección/i });
+    fireEvent.click(manualBtn);
+    const addressInput = (await screen.findByPlaceholderText(/Huancavelica/i)) as HTMLInputElement;
+    fireEvent.change(addressInput, { target: { value: 'Calle Los Pinos 456' } });
+
+    // Unmount flushes draft synchronously to sessionStorage
+    first.unmount();
+
+    // Remount with a brand new QueryClient (simulating page reload / back navigation)
+    renderCheckout();
+
+    expect(((await screen.findByLabelText(/Correo electrónico/i)) as HTMLInputElement).value).toBe('mi@empresa.com');
+    expect((screen.getByLabelText(/RUC del receptor/i) as HTMLInputElement).value).toBe('20100070970');
+    expect((screen.getByLabelText(/Razón Social/i) as HTMLInputElement).value).toBe('MI EMPRESA SAC');
+    expect((screen.getByLabelText(/Notas para el comercio/i) as HTMLTextAreaElement).value).toBe('Dejar en portería');
+    expect((screen.getByLabelText(/Código de descuento/i) as HTMLInputElement).value).toBe('VERANO20');
+    expect(((await screen.findByPlaceholderText(/Huancavelica/i)) as HTMLInputElement).value).toBe('Calle Los Pinos 456');
+  });
+
+  it('clears checkout draft when explicitly switching to another store', async () => {
+    const store2 = { id: 'store-2', name: 'La Miga', slug: 'la-miga' };
+    localStorage.setItem('jaldishop-active-cart-store', JSON.stringify({ id: 'store-1', name: 'Toddy', slug: 'toddy' }));
+    localStorage.setItem(
+      'jaldishop-recent-cart-stores',
+      JSON.stringify([
+        { id: 'store-1', name: 'Toddy', slug: 'toddy' },
+        store2,
+      ])
+    );
+
+    renderCheckout();
+
+    const notesInput = (await screen.findByLabelText(/Notas para el comercio/i)) as HTMLTextAreaElement;
+    fireEvent.change(notesInput, { target: { value: 'Nota temporal' } });
+
+    const switchBtn = await screen.findByRole('button', { name: 'La Miga' });
+    fireEvent.click(switchBtn);
+
+    expect(sessionStorage.getItem('jaldishop-checkout-draft:store-1')).toBeNull();
+    expect(pushMock).toHaveBeenCalledWith('/checkout?store=la-miga');
   });
 });

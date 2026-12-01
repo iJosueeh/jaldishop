@@ -40,6 +40,30 @@ import {
   validateLocalPeruPhone,
 } from '@/features/auth/utils/validation';
 
+const CHECKOUT_DRAFT_PREFIX = 'jaldishop-checkout-draft:';
+
+function getCheckoutDraftKey(storeId: string): string {
+  return `${CHECKOUT_DRAFT_PREFIX}${storeId}`;
+}
+
+interface CheckoutDraft {
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  customerDocumentNumber?: string;
+  requestedReceiptType?: 'BOLETA' | 'FACTURA';
+  customerLegalName?: string;
+  orderNotes?: string;
+  deliveryData?: DeliveryFormData | null;
+  fulfillment?: CheckoutFulfillmentType;
+  selectedDate?: string;
+  selectedSlot?: CapacitySlot | null;
+  selectedSlotId?: string | null;
+  discountCode?: string;
+  appliedPromo?: { code: string; discountAmount: number } | null;
+  subtotalSnapshot?: number;
+}
+
 export function CheckoutPageClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -65,7 +89,8 @@ export function CheckoutPageClient() {
       queryFn: () => cartService.get(entry.id),
       enabled: authenticated,
       retry: false,
-      staleTime: 0,
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
     })),
   });
 
@@ -129,7 +154,11 @@ export function CheckoutPageClient() {
   const validatedSubtotalRef = useRef<number | null>(null);
   const autoAppliedPromoRef = useRef<string | null>(null);
   const restoredDraftStoreRef = useRef<string | null>(null);
+  const [draftHydratedStoreId, setDraftHydratedStoreId] = useState<string | null>(null);
+  const restoredFieldsRef = useRef<Set<keyof CheckoutDraft>>(new Set());
   const draftSlotIdRef = useRef<string | null>(null);
+  const latestDraftRef = useRef<{ storeId: string; draft: CheckoutDraft } | null>(null);
+  const isDraftDirtyRef = useRef(false);
   const [hasAutofilledFromAccount, setHasAutofilledFromAccount] = useState(false);
   const [activePaymentSession, setActivePaymentSession] = useState<{
     paymentId: string;
@@ -185,27 +214,28 @@ export function CheckoutPageClient() {
   const { data: customerProfile } = useCustomerProfile(authenticated);
 
   useEffect(() => {
-    if (!customerProfile || hasAutofilledRef.current) return;
+    if (!customerProfile || !store?.id || draftHydratedStoreId !== store.id || hasAutofilledRef.current) return;
     hasAutofilledRef.current = true;
+    const restoredFields = restoredFieldsRef.current;
     const fullName = `${customerProfile.firstName || ''} ${customerProfile.lastName || ''}`.trim();
     let applied = false;
-    if (fullName && !customerName) {
+    if (fullName && !restoredFields.has('customerName') && !customerName) {
       setCustomerName(fullName);
       applied = true;
     }
     const localPhone = toLocalPeruPhone(customerProfile.phone);
-    if (localPhone && !customerPhone) {
+    if (localPhone && !restoredFields.has('customerPhone') && !customerPhone) {
       setCustomerPhone(localPhone);
       applied = true;
     }
-    if (customerProfile.email && !customerEmail) {
+    if (customerProfile.email && !restoredFields.has('customerEmail') && !customerEmail) {
       setCustomerEmail(customerProfile.email);
       applied = true;
     }
     if (applied) {
       setHasAutofilledFromAccount(true);
     }
-  }, [customerProfile, customerName, customerPhone, customerEmail]);
+  }, [customerProfile, store?.id, draftHydratedStoreId, customerName, customerPhone, customerEmail]);
 
   const [checkoutResponse, setCheckoutResponse] = useState<CheckoutResponse | null>(null);
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
@@ -229,7 +259,9 @@ export function CheckoutPageClient() {
   useEffect(() => {
     if (!store?.id || !authenticated || count <= 0) {
       setSlots([]);
-      setSelectedSlot(null);
+      if (!cartLoading && authenticated && count === 0) {
+        setSelectedSlot(null);
+      }
       return;
     }
 
@@ -243,12 +275,15 @@ export function CheckoutPageClient() {
         if (!isCurrent) return;
         const mapped = mapBackendSlotsToPickerSlots(res.slots);
         setSlots(mapped);
-        if (draftSlotIdRef.current) {
+        const targetSlotId = draftSlotIdRef.current ?? selectedSlot?.id ?? null;
+        if (targetSlotId) {
           const match = mapped.find(
-            (s) => s.id === draftSlotIdRef.current && (s.status === 'available' || s.status === 'few_left')
+            (s) => s.id === targetSlotId && (s.status === 'available' || s.status === 'few_left')
           );
           if (match) {
             setSelectedSlot(match);
+          } else if (draftSlotIdRef.current) {
+            setSelectedSlot(null);
           }
           draftSlotIdRef.current = null;
         }
@@ -264,7 +299,7 @@ export function CheckoutPageClient() {
     return () => {
       isCurrent = false;
     };
-  }, [store?.id, selectedDate, authenticated, count, retryCounter]);
+  }, [store?.id, selectedDate, authenticated, count, cartLoading, retryCounter]);
 
   const clearStoredReservation = useCallback(() => {
     if (!store?.id || !selectedSlot?.id) return;
@@ -273,29 +308,77 @@ export function CheckoutPageClient() {
     } catch { /* Storage is optional */ }
   }, [store?.id, selectedSlot?.id]);
 
-  // Restaurar borrador de checkout por tienda (horario, modalidad, cupón) al volver a la página
+  // Restaurar borrador completo de checkout por tienda al montar o cambiar de tienda
   useEffect(() => {
     if (!store?.id || restoredDraftStoreRef.current === store.id) return;
+    if (restoredDraftStoreRef.current && restoredDraftStoreRef.current !== store.id) {
+      hasAutofilledRef.current = false;
+      setHasAutofilledFromAccount(false);
+    }
     restoredDraftStoreRef.current = store.id;
+    const restoredFields = new Set<keyof CheckoutDraft>();
     try {
-      const raw = sessionStorage.getItem(`jaldishop-checkout-draft:${store.id}`);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as {
-        selectedDate?: string;
-        selectedSlotId?: string | null;
-        fulfillment?: CheckoutFulfillmentType;
-        discountCode?: string;
-        appliedPromo?: { code: string; discountAmount: number } | null;
-        subtotalSnapshot?: number;
-      };
-      if (draft.selectedDate) setSelectedDate(draft.selectedDate);
-      if (draft.selectedSlotId) draftSlotIdRef.current = draft.selectedSlotId;
+      const raw = sessionStorage.getItem(getCheckoutDraftKey(store.id));
+      if (!raw) {
+        restoredFieldsRef.current = restoredFields;
+        setDraftHydratedStoreId(store.id);
+        return;
+      }
+      const draft = JSON.parse(raw) as CheckoutDraft;
+      if (typeof draft.customerName === 'string') {
+        setCustomerName(draft.customerName);
+        restoredFields.add('customerName');
+      }
+      if (typeof draft.customerPhone === 'string') {
+        setCustomerPhone(draft.customerPhone);
+        restoredFields.add('customerPhone');
+      }
+      if (typeof draft.customerEmail === 'string') {
+        setCustomerEmail(draft.customerEmail);
+        restoredFields.add('customerEmail');
+      }
+      if (typeof draft.customerDocumentNumber === 'string') {
+        setCustomerDocumentNumber(draft.customerDocumentNumber);
+        restoredFields.add('customerDocumentNumber');
+      }
+      if (draft.requestedReceiptType === 'BOLETA' || draft.requestedReceiptType === 'FACTURA') {
+        setRequestedReceiptType(draft.requestedReceiptType);
+        restoredFields.add('requestedReceiptType');
+      }
+      if (typeof draft.customerLegalName === 'string') {
+        setCustomerLegalName(draft.customerLegalName);
+        restoredFields.add('customerLegalName');
+      }
+      if (typeof draft.orderNotes === 'string') {
+        setOrderNotes(draft.orderNotes);
+        restoredFields.add('orderNotes');
+      }
+      if (draft.deliveryData !== undefined) {
+        setDeliveryData(draft.deliveryData);
+        restoredFields.add('deliveryData');
+      }
+      if (typeof draft.selectedDate === 'string') {
+        setSelectedDate(draft.selectedDate);
+        restoredFields.add('selectedDate');
+      }
+      if (draft.selectedSlot) {
+        setSelectedSlot(draft.selectedSlot);
+        draftSlotIdRef.current = draft.selectedSlot.id;
+        restoredFields.add('selectedSlot');
+      } else if (draft.selectedSlotId) {
+        draftSlotIdRef.current = draft.selectedSlotId;
+      }
       if (
         draft.fulfillment &&
         ((draft.fulfillment === 'DELIVERY' && store.deliveryEnabled) ||
           (draft.fulfillment === 'PICKUP' && store.pickupEnabled))
       ) {
         setFulfillment(draft.fulfillment);
+        restoredFields.add('fulfillment');
+      }
+      if (typeof draft.discountCode === 'string') {
+        setDiscountCode(draft.discountCode);
+        restoredFields.add('discountCode');
       }
       if (
         draft.appliedPromo?.code &&
@@ -307,6 +390,8 @@ export function CheckoutPageClient() {
         validatedSubtotalRef.current = subtotal;
       }
     } catch { /* Storage is optional */ }
+    restoredFieldsRef.current = restoredFields;
+    setDraftHydratedStoreId(store.id);
   }, [store?.id, store?.deliveryEnabled, store?.pickupEnabled, subtotal]);
 
   // Auto-aplicar cupón proveniente de /tienda/[slug] (?promo=...) o sessionStorage
@@ -354,23 +439,79 @@ export function CheckoutPageClient() {
       });
   }, [store?.id, subtotal, appliedPromo, searchParams, clearStoredReservation]);
 
-  // Persistir borrador de checkout por tienda
-  useEffect(() => {
-    if (!store?.id || restoredDraftStoreRef.current !== store.id) return;
+  const flushDraftNow = useCallback(() => {
+    const pending = latestDraftRef.current;
+    if (!pending || !isDraftDirtyRef.current) return;
     try {
-      sessionStorage.setItem(
-        `jaldishop-checkout-draft:${store.id}`,
-        JSON.stringify({
-          selectedDate,
-          selectedSlotId: selectedSlot?.id ?? null,
-          fulfillment,
-          discountCode,
-          appliedPromo,
-          subtotalSnapshot: subtotal,
-        })
-      );
+      sessionStorage.setItem(getCheckoutDraftKey(pending.storeId), JSON.stringify(pending.draft));
+      isDraftDirtyRef.current = false;
     } catch { /* Storage is optional */ }
-  }, [store?.id, selectedDate, selectedSlot?.id, fulfillment, discountCode, appliedPromo, subtotal]);
+  }, []);
+
+  // Persistir borrador completo de checkout por tienda (debounced 150ms + flush al ocultar/salir)
+  useEffect(() => {
+    if (!store?.id || draftHydratedStoreId !== store.id) return;
+    latestDraftRef.current = {
+      storeId: store.id,
+      draft: {
+        customerName,
+        customerPhone,
+        customerEmail,
+        customerDocumentNumber,
+        requestedReceiptType,
+        customerLegalName,
+        orderNotes,
+        deliveryData,
+        fulfillment,
+        selectedDate,
+        selectedSlot,
+        selectedSlotId: selectedSlot?.id ?? null,
+        discountCode,
+        appliedPromo,
+        subtotalSnapshot: subtotal,
+      },
+    };
+    isDraftDirtyRef.current = true;
+    const timer = window.setTimeout(() => {
+      flushDraftNow();
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    store?.id,
+    draftHydratedStoreId,
+    customerName,
+    customerPhone,
+    customerEmail,
+    customerDocumentNumber,
+    requestedReceiptType,
+    customerLegalName,
+    orderNotes,
+    deliveryData,
+    fulfillment,
+    selectedDate,
+    selectedSlot,
+    discountCode,
+    appliedPromo,
+    subtotal,
+    flushDraftNow,
+  ]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushDraftNow();
+      }
+    };
+    window.addEventListener('pagehide', flushDraftNow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      flushDraftNow();
+      window.removeEventListener('pagehide', flushDraftNow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [flushDraftNow]);
 
   useEffect(() => {
     if (validatedSubtotalRef.current !== null && validatedSubtotalRef.current !== subtotal) {
@@ -803,7 +944,16 @@ export function CheckoutPageClient() {
                 <button
                   key={entry.id}
                   type="button"
-                  onClick={() => router.push(`/checkout?store=${encodeURIComponent(entry.slug)}`)}
+                  onClick={() => {
+                    if (entry.id !== store.id) {
+                      isDraftDirtyRef.current = false;
+                      latestDraftRef.current = null;
+                      try {
+                        sessionStorage.removeItem(getCheckoutDraftKey(store.id));
+                      } catch { /* Storage is optional */ }
+                    }
+                    router.push(`/checkout?store=${encodeURIComponent(entry.slug)}`);
+                  }}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     entry.id === store.id
                       ? 'bg-[#005141] text-white'
@@ -851,6 +1001,7 @@ export function CheckoutPageClient() {
 
             {fulfillment === 'DELIVERY' ? (
               <DeliveryAddressSelector
+                key={store.id}
                 embedded
                 store={store}
                 value={deliveryData}

@@ -147,6 +147,7 @@ function setupCartPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   vi.mocked(customerSessionService.get).mockResolvedValue({ authenticated: true });
   vi.mocked(cartService.get).mockResolvedValue(empty);
 });
@@ -315,5 +316,24 @@ describe('Storefront navbar cart link & /carrito page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Página 2' }));
     expect(await screen.findByText('Producto store-4 — Estándar')).toBeInTheDocument();
     expect(screen.queryByText('Producto store-1 — Estándar')).not.toBeInTheDocument();
+  });
+
+  it('does not refetch cart or unmount content on window blur/focus when cart is already loaded', async () => {
+    localStorage.setItem('jaldishop-active-cart-store', JSON.stringify(store));
+    localStorage.setItem('jaldishop-recent-cart-stores', JSON.stringify([store]));
+    vi.mocked(cartService.get).mockResolvedValue(filled);
+
+    setupCartPage();
+    expect(await screen.findByText('Tacos — Unidad')).toBeInTheDocument();
+    const initialCalls = vi.mocked(cartService.get).mock.calls.length;
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Tacos — Unidad')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Consultando tus carritos...')).not.toBeInTheDocument();
+    expect(vi.mocked(cartService.get).mock.calls.length).toBe(initialCalls);
   });
 });
