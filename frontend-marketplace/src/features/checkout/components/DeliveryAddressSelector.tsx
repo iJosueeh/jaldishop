@@ -45,6 +45,7 @@ export interface DeliveryAddressSelectorProps {
 
 export function DeliveryAddressSelector({
   store,
+  value,
   onChange,
   disabled = false,
   defaultRecipientName,
@@ -61,31 +62,65 @@ export function DeliveryAddressSelector({
     setDefaultAddress,
   } = useCustomerAddresses();
   const [isSavingInline, setIsSavingInline] = useState(false);
-  const hasAutofilledProfileRef = useRef(false);
+  const hasAutofilledProfileRef = useRef(
+    Boolean(value?.mode === 'manual' && (value.recipientName || value.recipientPhone))
+  );
+  const hasExplicitModeRef = useRef(Boolean(value));
+  const lastAppliedDraftRef = useRef<string | null>(value ? JSON.stringify(value) : null);
+  const lastEmittedDataRef = useRef<string | null>(null);
 
   // Mode: 'saved' or 'manual'
   const [mode, setMode] = useState<'saved' | 'manual'>(() => {
+    if (value?.mode) return value.mode;
     return addresses.length > 0 ? 'saved' : 'manual';
   });
 
-  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [selectedAddressId, setSelectedAddressId] = useState<string>(
+    () => (value?.mode === 'saved' ? value.selectedAddressId || '' : '')
+  );
   const [lastSelectedSnapshot, setLastSelectedSnapshot] = useState<CustomerAddress | null>(null);
 
   // Manual entry fields
-  const [alias, setAlias] = useState('');
-  const [recipientName, setRecipientName] = useState('');
-  const [recipientPhone, setRecipientPhone] = useState('');
-  const [department, setDepartment] = useState('');
-  const [province, setProvince] = useState('');
-  const [district, setDistrict] = useState('');
-  const [ubigeoCode, setUbigeoCode] = useState('');
-  const [addressLine, setAddressLine] = useState('');
-  const [reference, setReference] = useState('');
-  const [latitude, setLatitude] = useState<number | null>(null);
-  const [longitude, setLongitude] = useState<number | null>(null);
-  const [locationAccuracyMeters, setLocationAccuracyMeters] = useState<number | null>(null);
-  const [locationSource, setLocationSource] = useState<LocationSource | null>(null);
-  const [saveToAddresses, setSaveToAddresses] = useState(false);
+  const [alias, setAlias] = useState(() => (value?.mode === 'manual' ? value.alias || '' : ''));
+  const [recipientName, setRecipientName] = useState(
+    () => (value?.mode === 'manual' ? value.recipientName || '' : '')
+  );
+  const [recipientPhone, setRecipientPhone] = useState(
+    () => (value?.mode === 'manual' ? value.recipientPhone || '' : '')
+  );
+  const [department, setDepartment] = useState(
+    () => (value?.mode === 'manual' ? value.department || '' : '')
+  );
+  const [province, setProvince] = useState(
+    () => (value?.mode === 'manual' ? value.province || '' : '')
+  );
+  const [district, setDistrict] = useState(
+    () => (value?.mode === 'manual' ? value.district || '' : '')
+  );
+  const [ubigeoCode, setUbigeoCode] = useState(
+    () => (value?.mode === 'manual' ? value.ubigeoCode || '' : '')
+  );
+  const [addressLine, setAddressLine] = useState(
+    () => (value?.mode === 'manual' ? value.addressLine || '' : '')
+  );
+  const [reference, setReference] = useState(
+    () => (value?.mode === 'manual' ? value.reference || '' : '')
+  );
+  const [latitude, setLatitude] = useState<number | null>(
+    () => (value?.mode === 'manual' ? value.latitude ?? null : null)
+  );
+  const [longitude, setLongitude] = useState<number | null>(
+    () => (value?.mode === 'manual' ? value.longitude ?? null : null)
+  );
+  const [locationAccuracyMeters, setLocationAccuracyMeters] = useState<number | null>(
+    () => (value?.mode === 'manual' ? value.locationAccuracyMeters ?? null : null)
+  );
+  const [locationSource, setLocationSource] = useState<LocationSource | null>(
+    () => (value?.mode === 'manual' ? value.locationSource ?? null : null)
+  );
+  const [saveToAddresses, setSaveToAddresses] = useState(
+    () => (value?.mode === 'manual' ? Boolean(value.saveToAddresses) : false)
+  );
   const [inlineSaveError, setInlineSaveError] = useState<string | null>(null);
   const [inlineSaveSuccess, setInlineSaveSuccess] = useState<string | null>(null);
 
@@ -97,21 +132,56 @@ export function DeliveryAddressSelector({
     [department, province]
   );
 
-  // Auto-select default or first address once loaded
+  // Hydrate from restored draft value if it arrives after initial mount
+  useEffect(() => {
+    if (!value) return;
+    const serialized = JSON.stringify(value);
+    if (lastAppliedDraftRef.current === serialized) return;
+    if (lastEmittedDataRef.current === serialized) return;
+    lastAppliedDraftRef.current = serialized;
+    hasExplicitModeRef.current = true;
+    setMode(value.mode);
+    if (value.mode === 'saved') {
+      if (value.selectedAddressId) setSelectedAddressId(value.selectedAddressId);
+    } else {
+      setAlias(value.alias || '');
+      setRecipientName(value.recipientName || '');
+      setRecipientPhone(value.recipientPhone || '');
+      setDepartment(value.department || '');
+      setProvince(value.province || '');
+      setDistrict(value.district || '');
+      setUbigeoCode(value.ubigeoCode || '');
+      setAddressLine(value.addressLine || '');
+      setReference(value.reference || '');
+      setLatitude(value.latitude ?? null);
+      setLongitude(value.longitude ?? null);
+      setLocationAccuracyMeters(value.locationAccuracyMeters ?? null);
+      setLocationSource(value.locationSource ?? null);
+      setSaveToAddresses(Boolean(value.saveToAddresses));
+      if (value.recipientName || value.recipientPhone) {
+        hasAutofilledProfileRef.current = true;
+      }
+    }
+  }, [value]);
+
+  // Auto-select default or first address once loaded (without overriding restored/manual choice)
   useEffect(() => {
     if (isLoading) return;
 
     if (addresses.length > 0) {
+      if (hasExplicitModeRef.current && mode === 'manual') return;
       if (!selectedAddressId || !addresses.some((a) => a.id === selectedAddressId)) {
         const initial = defaultAddress || addresses[0];
         setSelectedAddressId(initial.id);
         setLastSelectedSnapshot(initial);
-        setMode('saved');
+        if (!hasExplicitModeRef.current) {
+          setMode('saved');
+        }
       }
-    } else {
+    } else if (!hasExplicitModeRef.current) {
       setMode('manual');
     }
-  }, [addresses, defaultAddress, isLoading, selectedAddressId]);
+  }, [addresses, defaultAddress, isLoading, selectedAddressId, mode]);
 
   // Autofill manual recipient name & phone from account defaults once
   useEffect(() => {
@@ -137,6 +207,7 @@ export function DeliveryAddressSelector({
       const fingerprint = JSON.stringify({ data, valid });
       if (lastEmittedRef.current === fingerprint) return;
       lastEmittedRef.current = fingerprint;
+      lastEmittedDataRef.current = data ? JSON.stringify(data) : null;
       onChange(data, valid);
     };
 
@@ -164,7 +235,7 @@ export function DeliveryAddressSelector({
           saveToAddresses: false,
         };
         emit(formData, true);
-      } else {
+      } else if (!isLoading) {
         emit(null, false);
       }
     } else {
@@ -221,10 +292,12 @@ export function DeliveryAddressSelector({
     alias,
     canAddAddress,
     store.deliveryEnabled,
+    isLoading,
     onChange,
   ]);
 
   const handleSelectSaved = (addr: CustomerAddress) => {
+    hasExplicitModeRef.current = true;
     setSelectedAddressId(addr.id);
     setLastSelectedSnapshot(addr);
     setMode('saved');
@@ -366,7 +439,10 @@ export function DeliveryAddressSelector({
             <div className="flex items-center gap-1.5 p-1 bg-[#f7f3ec] rounded-full border border-[#e7e0d6] max-w-md">
               <button
                 type="button"
-                onClick={() => setMode('saved')}
+                onClick={() => {
+                  hasExplicitModeRef.current = true;
+                  setMode('saved');
+                }}
                 className={cn(
                   'flex-1 py-1.5 px-3.5 rounded-full text-xs font-semibold transition-all cursor-pointer text-center',
                   mode === 'saved'
@@ -378,7 +454,10 @@ export function DeliveryAddressSelector({
               </button>
               <button
                 type="button"
-                onClick={() => setMode('manual')}
+                onClick={() => {
+                  hasExplicitModeRef.current = true;
+                  setMode('manual');
+                }}
                 className={cn(
                   'flex-1 py-1.5 px-3.5 rounded-full text-xs font-semibold transition-all cursor-pointer text-center',
                   mode === 'manual'

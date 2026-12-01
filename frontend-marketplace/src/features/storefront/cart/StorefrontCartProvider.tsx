@@ -63,17 +63,22 @@ export function StorefrontCartProvider({ children }: { children: ReactNode }) {
   const busy = useRef(false);
   const activeStore = useRef<ActiveStore | null>(null);
   const pendingAdd = useRef<{ storeId: string; variantId: string; quantity: number } | null>(null);
-  const session = useQuery({ queryKey: ['customer-session'], queryFn: customerSessionService.get, retry: false, staleTime: 0 });
+  const session = useQuery({
+    queryKey: ['customer-session'],
+    queryFn: customerSessionService.get,
+    retry: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
   const authenticated = session.data?.authenticated === true;
   const cart = useQuery({
     queryKey: cartKey(store?.id),
     queryFn: () => cartService.get(store!.id),
     enabled: authenticated && !!store,
     retry: false,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnWindowFocus: 'always',
-    refetchOnMount: 'always',
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: true,
   });
 
   const selectStore = useCallback((next: ActiveStore) => {
@@ -213,7 +218,7 @@ export function StorefrontCartProvider({ children }: { children: ReactNode }) {
   const requestError = cart.error || session.error;
   return <CartContext.Provider value={{ items, count: data?.totalItems || 0, subtotal: Number(data?.totalAmount || 0), currency: data?.currency || 'PEN',
     storeName: store?.name || 'esta tienda', store, recentStores, authenticated, pending,
-    loading: session.isPending || (authenticated && !!store && cart.isFetching),
+    loading: session.isPending || (authenticated && !!store && cart.isPending),
     error: error || (requestError instanceof ApiException && requestError.status === 401
       ? 'Tu sesión terminó. Inicia sesión de nuevo.'
       : requestError
@@ -239,6 +244,9 @@ export function StorefrontCartProvider({ children }: { children: ReactNode }) {
         try {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(RECENT_STORES_KEY);
+          Object.keys(sessionStorage)
+            .filter((k) => k.startsWith('jaldishop-checkout-draft:') || k.startsWith('jaldishop-checkout-reservation:'))
+            .forEach((k) => sessionStorage.removeItem(k));
         } catch { /* Storage is optional */ }
       }
       catch (reason) { reportError(reason); }

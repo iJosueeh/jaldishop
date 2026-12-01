@@ -267,6 +267,7 @@ export const PaymentReturnView: React.FC<PaymentReturnViewProps> = ({ expectedPa
             .filter((k) => k.startsWith('jaldishop-checkout-reservation:'))
             .forEach((k) => sessionStorage.removeItem(k));
           if (pendingStoreId) {
+            sessionStorage.removeItem(`jaldishop-checkout-draft:${pendingStoreId}`);
             const rawRecent = JSON.parse(localStorage.getItem('jaldishop-recent-cart-stores') || '[]');
             if (Array.isArray(rawRecent)) {
               localStorage.setItem(
