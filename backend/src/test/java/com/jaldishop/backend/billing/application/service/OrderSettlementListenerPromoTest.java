@@ -45,7 +45,7 @@ class OrderSettlementListenerPromoTest {
         UUID storeId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
-        when(feePolicyProvider.getEffectivePolicy()).thenReturn(FeePolicy.defaultPeruCommerce());
+        when(feePolicyProvider.getEffectivePolicy(storeId)).thenReturn(FeePolicy.defaultPeruCommerce());
         when(jdbcTemplate.queryForList(anyString(), eq(orderId))).thenReturn(List.of(Map.of(
                 "id", orderId,
                 "store_id", storeId,
@@ -78,7 +78,7 @@ class OrderSettlementListenerPromoTest {
         UUID storeId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
-        when(feePolicyProvider.getEffectivePolicy()).thenReturn(FeePolicy.defaultPeruCommerce());
+        when(feePolicyProvider.getEffectivePolicy(storeId)).thenReturn(FeePolicy.defaultPeruCommerce());
         when(jdbcTemplate.queryForList(anyString(), eq(orderId))).thenReturn(List.of(Map.of(
                 "id", orderId,
                 "store_id", storeId,

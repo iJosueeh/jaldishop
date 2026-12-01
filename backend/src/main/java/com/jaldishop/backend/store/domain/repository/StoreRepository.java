@@ -27,6 +27,13 @@ public interface StoreRepository {
         return existsByOwnerUserId(merchantUserId);
     }
     List<Store> findAllStores(String query, StoreStatus status);
+    default List<Store> findAllStores(String query, StoreStatus status, Integer limit) {
+        List<Store> all = findAllStores(query, status);
+        if (limit == null || limit <= 0 || all.size() <= limit) {
+            return all;
+        }
+        return all.subList(0, limit);
+    }
     Optional<Store> lockByIdForDeletion(UUID storeId);
     boolean hasOperationalHistory(UUID storeId);
     void deleteStore(UUID storeId, UUID ownerUserId);

@@ -9,6 +9,7 @@ import com.jaldishop.backend.store.infrastructure.persistence.entity.StoreEntity
 import com.jaldishop.backend.store.infrastructure.persistence.mapper.StorePersistenceMapper;
 import com.jaldishop.backend.store.infrastructure.persistence.repository.StoreCategoryJpaRepository;
 import com.jaldishop.backend.store.infrastructure.persistence.repository.StoreJpaRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -106,8 +107,16 @@ public class StoreRepositoryAdapter implements StoreRepository {
 
     @Override
     public List<Store> findAllStores(String query, StoreStatus status) {
+        return findAllStores(query, status, null);
+    }
+
+    @Override
+    public List<Store> findAllStores(String query, StoreStatus status, Integer limit) {
         String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
-        return storeJpaRepository.searchStores(cleanQuery, status).stream()
+        List<StoreEntity> entities = (limit != null && limit > 0)
+                ? storeJpaRepository.searchStores(cleanQuery, status, PageRequest.of(0, limit))
+                : storeJpaRepository.searchStores(cleanQuery, status);
+        return entities.stream()
                 .map(mapper::toDomain)
                 .toList();
     }

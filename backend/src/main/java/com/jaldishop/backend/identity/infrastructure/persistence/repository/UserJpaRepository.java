@@ -66,7 +66,8 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
                 (SELECT COUNT(*) FROM reviews WHERE user_id = :userId) +
                 (SELECT COUNT(*) FROM capacity_reservations WHERE user_id = :userId) +
                 (SELECT COUNT(*) FROM payments WHERE capacity_reservation_id IN (SELECT id FROM capacity_reservations WHERE user_id = :userId)) +
-                (SELECT COUNT(*) FROM admin_audit_logs WHERE actor_id = :userId)
+                (SELECT COUNT(*) FROM admin_audit_logs WHERE actor_id = :userId) +
+                (SELECT COUNT(*) FROM admin_invitations WHERE invited_by_user_id = :userId)
             ) > 0
             """, nativeQuery = true)
     boolean hasOperationalOrAuditActorHistory(@Param("userId") UUID userId);
@@ -79,6 +80,8 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
             DELETE FROM customer_addresses WHERE user_id = :userId;
             DELETE FROM notifications WHERE user_id = :userId;
             DELETE FROM password_reset_tokens WHERE user_id = :userId;
+            DELETE FROM email_verification_tokens WHERE user_id = :userId;
+            DELETE FROM email_change_tokens WHERE user_id = :userId;
             DELETE FROM user_roles WHERE user_id = :userId;
             DELETE FROM users WHERE id = :userId;
             """, nativeQuery = true)

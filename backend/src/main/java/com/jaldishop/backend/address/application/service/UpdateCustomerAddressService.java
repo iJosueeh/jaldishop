@@ -68,7 +68,8 @@ public class UpdateCustomerAddressService {
         } else if (targetDefault && !address.isDefault()) {
             addressRepository.clearDefaultForUser(userId);
         } else if (!targetDefault && address.isDefault()) {
-            // No se puede desmarcar la predeterminada sin designar otra; se promueve la más reciente
+            // Limpiar primero el índice único parcial en BD antes de promover otra dirección para evitar 23505
+            addressRepository.clearDefaultForUser(userId);
             addressRepository.findMostRecentlyUpdated(userId)
                     .filter(other -> !other.getId().equals(address.getId()))
                     .ifPresent(other -> {

@@ -124,6 +124,22 @@ public class MerchantBillingController {
                 ));
     }
 
+    @GetMapping("/payout-destination")
+    public ResponseEntity<MerchantPayoutDestinationResponse> getPayoutDestination(
+            @PathVariable UUID storeId,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        storeContextService.validateStoreOwnership(storeId, principal);
+        MerchantPayoutDestinationResponse destination = billingQueryService.getPrimaryDestination(storeId);
+        if (destination == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache().noStore().mustRevalidate())
+                .header("Pragma", "no-cache")
+                .body(destination);
+    }
+
     @PutMapping("/payout-destination")
     public ResponseEntity<MerchantPayoutDestinationResponse> updatePayoutDestination(
             @PathVariable UUID storeId,

@@ -10,6 +10,7 @@ public record StoreCategoryResponse(
         String name,
         String slug,
         String description,
+        int displayOrder,
         StoreCategoryStatus status
 ) {
     public static StoreCategoryResponse fromDomain(StoreCategory category) {
@@ -19,6 +20,7 @@ public record StoreCategoryResponse(
                 category.getName(),
                 category.getSlug(),
                 category.getDescription(),
+                category.getDisplayOrder(),
                 category.getStatus()
         );
     }

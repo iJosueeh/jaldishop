@@ -166,8 +166,12 @@ public class AdminUserController {
     }
 
     @PatchMapping("/{id}/activate")
-    public ResponseEntity<AdminUserDetailResponse> activateUser(@PathVariable UUID id) {
-        User user = changeUserStatusService.execute(new ChangeUserStatusCommand(id, UserStatus.ACTIVE, null));
+    public ResponseEntity<AdminUserDetailResponse> activateUser(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        UUID adminId = principal != null ? principal.userId() : null;
+        User user = changeUserStatusService.execute(new ChangeUserStatusCommand(id, UserStatus.ACTIVE, adminId));
         return ResponseEntity.ok(responseMapper.toDetail(user));
     }
 

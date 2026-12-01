@@ -48,6 +48,26 @@ public class JpaPromoCodeRepositoryAdapter implements PromoCodeRepository {
     }
 
     @Override
+    public boolean existsGlobalByCodeIgnoreCase(String code) {
+        return jpaRepository.existsGlobalByCodeIgnoreCase(code);
+    }
+
+    @Override
+    public boolean existsGlobalByCodeIgnoreCaseAndIdNot(String code, UUID excludeId) {
+        return jpaRepository.existsGlobalByCodeIgnoreCaseAndIdNot(code, excludeId);
+    }
+
+    @Override
+    public boolean existsByStoreIdAndCodeIgnoreCase(UUID storeId, String code) {
+        return jpaRepository.existsByStoreIdAndCodeIgnoreCase(storeId, code);
+    }
+
+    @Override
+    public boolean existsByStoreIdAndCodeIgnoreCaseAndIdNot(UUID storeId, String code, UUID excludeId) {
+        return jpaRepository.existsByStoreIdAndCodeIgnoreCaseAndIdNot(storeId, code, excludeId);
+    }
+
+    @Override
     public List<PromoCode> findByScopeOrderByCreatedAtDesc(PromoScope scope) {
         return jpaRepository.findByScopeOrderByCreatedAtDesc(scope).stream().map(this::toDomain).toList();
     }
