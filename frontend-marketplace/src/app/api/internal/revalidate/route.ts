@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-type RevalidationType = 'STORE_UPDATED' | 'PRODUCT_UPDATED';
+type RevalidationType = 'STORE_UPDATED' | 'PRODUCT_UPDATED' | 'STORES_DIRECTORY_UPDATED';
 
 interface RevalidatePayload {
   type: RevalidationType;
@@ -13,7 +13,11 @@ interface RevalidatePayload {
   productSlug?: string;
 }
 
-const VALID_TYPES = new Set<RevalidationType>(['STORE_UPDATED', 'PRODUCT_UPDATED']);
+const VALID_TYPES = new Set<RevalidationType>([
+  'STORE_UPDATED',
+  'PRODUCT_UPDATED',
+  'STORES_DIRECTORY_UPDATED',
+]);
 
 function timingSafeSecretMatch(provided: string | null, expected: string | undefined): boolean {
   if (!provided || !expected) return false;
@@ -36,10 +40,11 @@ function parsePayload(raw: unknown): RevalidatePayload | null {
   const storeSlug = isNonEmptyString(obj.storeSlug) ? obj.storeSlug.trim() : undefined;
   const productSlug = isNonEmptyString(obj.productSlug) ? obj.productSlug.trim() : undefined;
 
-  if (!storeId && !storeSlug) return null;
+  const type = obj.type as RevalidationType;
+  if (type !== 'STORES_DIRECTORY_UPDATED' && !storeId && !storeSlug) return null;
 
   return {
-    type: obj.type as RevalidationType,
+    type,
     storeId,
     storeSlug,
     productSlug,
@@ -87,7 +92,10 @@ export async function POST(request: NextRequest) {
   const tags = new Set<string>();
   const paths = new Set<string>(['/']);
 
-  if (payload.type === 'STORE_UPDATED') {
+  if (payload.type === 'STORES_DIRECTORY_UPDATED') {
+    tags.add('stores-directory');
+    paths.add('/tiendas');
+  } else if (payload.type === 'STORE_UPDATED') {
     tags.add('stores-directory');
     paths.add('/tiendas');
     if (payload.storeSlug) {

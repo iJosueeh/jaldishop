@@ -90,4 +90,12 @@ describe('POST /api/internal/revalidate', () => {
     expect(revalidatePathMock).toHaveBeenCalledWith('/tienda/mi-tienda');
     expect(revalidatePathMock).toHaveBeenCalledWith('/tienda/mi-tienda/producto/torta-chocolate');
   });
+
+  it('revalidates stores-directory tag and paths on STORES_DIRECTORY_UPDATED without storeId', async () => {
+    const res = await POST(makeRequest({ type: 'STORES_DIRECTORY_UPDATED' }, 'test-secret-123'));
+    expect(res.status).toBe(200);
+    expect(revalidateTagMock).toHaveBeenCalledWith('stores-directory');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/tiendas');
+  });
 });

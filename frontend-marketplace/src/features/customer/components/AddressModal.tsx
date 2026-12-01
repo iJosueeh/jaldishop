@@ -73,6 +73,7 @@ export function AddressModal({
 
   const [alias, setAlias] = useState('');
   const [recipientName, setRecipientName] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [recipientPhone, setRecipientPhone] = useState('');
   const [department, setDepartment] = useState('');
   const [province, setProvince] = useState('');
@@ -143,13 +144,13 @@ export function AddressModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSaving) {
+      if (event.key === 'Escape' && !isSaving && !isSubmitting) {
         onClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSaving, onClose]);
+  }, [isOpen, isSaving, isSubmitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -259,6 +260,7 @@ export function AddressModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving || isSubmitting) return;
     if (!validate()) {
       notify.error('Revisa los campos obligatorios antes de guardar.', {
         id: notifyKeys.address('save'),
@@ -272,36 +274,37 @@ export function AddressModal({
       return;
     }
 
+    setIsSubmitting(true);
     let finalLat = latitude;
     let finalLng = longitude;
     let finalAccuracy = locationAccuracyMeters;
     let finalSource = locationSource;
 
-    // Fallback transparente: si el usuario solo llenó texto + UBIGEO sin tocar el mapa,
-    // intentamos geocodificar una vez sin pedirle coordenadas ni bloquear el guardado.
-    if (finalLat == null || finalLng == null) {
-      try {
-        const query = [addressLine.trim(), district, province, department, 'Perú']
-          .filter(Boolean)
-          .join(', ');
-        const found = await geocodingService.search(
-          query,
-          -12.046374,
-          -77.042793,
-          AbortSignal.timeout(2500)
-        );
-        if (found.length > 0) {
-          finalLat = Number(found[0].latitude.toFixed(6));
-          finalLng = Number(found[0].longitude.toFixed(6));
-          finalAccuracy = null;
-          finalSource = 'GEOCODING_SEARCH';
-        }
-      } catch {
-        // Guardar sin coordenadas si el proveedor no responde
-      }
-    }
-
     try {
+      // Fallback transparente: si el usuario solo llenó texto + UBIGEO sin tocar el mapa,
+      // intentamos geocodificar una vez sin pedirle coordenadas ni bloquear el guardado.
+      if (finalLat == null || finalLng == null) {
+        try {
+          const query = [addressLine.trim(), district, province, department, 'Perú']
+            .filter(Boolean)
+            .join(', ');
+          const found = await geocodingService.search(
+            query,
+            -12.046374,
+            -77.042793,
+            AbortSignal.timeout(2500)
+          );
+          if (found.length > 0) {
+            finalLat = Number(found[0].latitude.toFixed(6));
+            finalLng = Number(found[0].longitude.toFixed(6));
+            finalAccuracy = null;
+            finalSource = 'GEOCODING_SEARCH';
+          }
+        } catch {
+          // Guardar sin coordenadas si el proveedor no responde
+        }
+      }
+
       setServerError(null);
       await onSubmit({
         alias: alias.trim(),
@@ -330,6 +333,8 @@ export function AddressModal({
         setErrors((prev) => ({ ...prev, ...fieldErrors }));
       }
       setServerError(message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -707,7 +712,7 @@ export function AddressModal({
               variant="outline"
               size="md"
               onClick={onClose}
-              disabled={isSaving}
+              disabled={isSaving || isSubmitting}
               className="rounded-full px-5 text-xs font-semibold"
             >
               Cancelar
@@ -716,8 +721,8 @@ export function AddressModal({
               type="submit"
               variant="primary"
               size="md"
-              isLoading={isSaving}
-              disabled={isSaving}
+              isLoading={isSaving || isSubmitting}
+              disabled={isSaving || isSubmitting}
               className="rounded-full px-6 font-bold shadow-md shadow-[#005141]/10 text-xs"
             >
               {isEditing ? 'Guardar cambios' : 'Registrar dirección'}

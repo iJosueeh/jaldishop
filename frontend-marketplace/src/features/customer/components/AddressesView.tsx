@@ -184,6 +184,10 @@ export function AddressesView() {
         </div>
       )}
 
+      <p className="sr-only" role="status" aria-live="polite">
+        Tienes {total} de 5 direcciones guardadas.
+      </p>
+
       {total === 0 ? (
         <AccountEmptyState
           icon={<MapPin className="w-6 h-6" />}
