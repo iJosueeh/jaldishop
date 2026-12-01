@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HelpCircle,
   ShieldCheck,
@@ -8,6 +8,7 @@ import {
   User,
   ShoppingBag,
   MessageSquare,
+  Sparkles,
 } from 'lucide-react';
 import {
   ClaimFormData,
@@ -15,6 +16,35 @@ import {
 } from '../../types/legal.types';
 import { validateClaimForm, ClaimValidationErrors } from './claimsBook.schema';
 import { ClaimsBookReceipt } from './ClaimsBookReceipt';
+
+const EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  'gmial.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'hotmal.com': 'hotmail.com',
+  'hotamil.com': 'hotmail.com',
+  'hotmail.con': 'hotmail.com',
+  'outlok.com': 'outlook.com',
+  'outloo.com': 'outlook.com',
+  'yaho.com': 'yahoo.com',
+  'icloud.cm': 'icloud.com',
+};
+
+function detectEmailSuggestion(rawEmail: string): string | null {
+  const trimmed = rawEmail.trim();
+  const atIndex = trimmed.lastIndexOf('@');
+  if (atIndex <= 0) return null;
+  const local = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex + 1).toLowerCase();
+  const correctedDomain = EMAIL_DOMAIN_TYPOS[domain];
+  return correctedDomain ? `${local}@${correctedDomain}` : null;
+}
+
+interface ClaimsBookFormProps {
+  onGoToLookup?: (claimCode?: string) => void;
+}
 
 const INITIAL_FORM_DATA: ClaimFormData = {
   fullName: '',
@@ -39,11 +69,92 @@ const INITIAL_FORM_DATA: ClaimFormData = {
   acceptTerms: false,
 };
 
-export function ClaimsBookForm() {
+export function ClaimsBookForm({ onGoToLookup }: ClaimsBookFormProps = {}) {
   const [formData, setFormData] = useState<ClaimFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<ClaimValidationErrors>({});
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+  const [prefilledFromAccount, setPrefilledFromAccount] = useState(false);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ClaimSubmissionResult | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [clientRequestId, setClientRequestId] = useState<string>(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  );
+
+  const fetchAndApplyProfile = async (manualTrigger: boolean) => {
+    if (manualTrigger) {
+      setIsLoadingProfile(true);
+      setProfileNotice(null);
+    }
+    try {
+      const res = await fetch('/api/customer/profile', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        if (manualTrigger) {
+          setProfileNotice(
+            'Inicia sesión con una cuenta de cliente en JaldiShop para autocompletar tus datos.'
+          );
+        }
+        return false;
+      }
+      const profile = await res.json().catch(() => null);
+      if (!profile || typeof profile !== 'object') return false;
+
+      const fullName = [profile.firstName, profile.lastName]
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join(' ')
+        .trim();
+      const email = typeof profile.email === 'string' ? profile.email.trim() : '';
+      const phone =
+        typeof profile.phone === 'string' ? profile.phone.replace(/\D/g, '').slice(-9) : '';
+
+      if (!fullName && !email && !phone) return false;
+
+      setFormData((prev) => ({
+        ...prev,
+        fullName: prev.fullName || fullName,
+        email: prev.email || email,
+        phone: prev.phone || phone,
+      }));
+      setPrefilledFromAccount(true);
+      setProfileNotice(null);
+      return true;
+    } catch {
+      if (manualTrigger) {
+        setProfileNotice('No pudimos consultar tu cuenta en este momento.');
+      }
+      return false;
+    } finally {
+      if (manualTrigger) {
+        setIsLoadingProfile(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      if (!active) return;
+      await fetchAndApplyProfile(false);
+    };
+    run();
+    const handleFocus = () => {
+      if (!prefilledFromAccount && active) {
+        fetchAndApplyProfile(false);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [prefilledFromAccount]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -56,6 +167,12 @@ export function ClaimsBookForm() {
       [name]: type === 'checkbox' ? checked : value,
     }));
 
+    if (name === 'email' && emailSuggestion) {
+      setEmailSuggestion(null);
+    }
+    if (serverError) {
+      setServerError(null);
+    }
     if (errors[name as keyof ClaimValidationErrors]) {
       setErrors((prev) => ({
         ...prev,
@@ -64,13 +181,51 @@ export function ClaimsBookForm() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleFieldBlur = (
+    e: React.FocusEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) => {
+    const fieldName = e.target.name as keyof ClaimValidationErrors;
+    if (fieldName === 'email') {
+      setEmailSuggestion(detectEmailSuggestion(formData.email));
+    }
+    const validation = validateClaimForm(formData);
+    const fieldError = validation.errors[fieldName];
+    if (fieldError) {
+      setErrors((prev) => ({ ...prev, [fieldName]: fieldError }));
+    }
+  };
+
+  const formatLimaDateTime = (iso: string) => {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return iso;
+    return parsed.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Lima',
+    });
+  };
+
+  const formatLimaDate = (dateStr: string) => {
+    const parsed = new Date(`${dateStr}T12:00:00-05:00`);
+    if (Number.isNaN(parsed.getTime())) return dateStr;
+    return parsed.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'America/Lima',
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setServerError(null);
     const validation = validateClaimForm(formData);
 
     if (!validation.isValid) {
       setErrors(validation.errors);
-      // Scroll to the first error smoothly
       const firstErrorKey = Object.keys(validation.errors)[0];
       const errorEl = document.getElementById(`field-${firstErrorKey}`);
       if (errorEl) {
@@ -81,61 +236,77 @@ export function ClaimsBookForm() {
 
     setIsSubmitting(true);
 
-    // Simulate async submission and correlative generation
-    setTimeout(() => {
-      const now = new Date();
-      const codeNumber = Math.floor(1000 + Math.random() * 9000);
-      const generatedCode = `JALDI-REC-${now.getFullYear()}-${codeNumber}`;
+    try {
+      const response = await fetch('/api/claims-book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          claimedAmount: Number(formData.claimedAmount ?? 0),
+          phone: formData.phone.replace(/\s+/g, ''),
+          clientRequestId,
+        }),
+      });
 
-      // Calculate 15 working days deadline
-      const responseDate = new Date(now);
-      let workingDaysAdded = 0;
-      while (workingDaysAdded < 15) {
-        responseDate.setDate(responseDate.getDate() + 1);
-        const dayOfWeek = responseDate.getDay();
-        if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-          workingDaysAdded++;
+      const payload = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        if (payload?.errors && typeof payload.errors === 'object') {
+          setErrors(payload.errors as ClaimValidationErrors);
         }
+        if (response.status === 429) {
+          setServerError(
+            payload?.message ||
+              'Has realizado demasiados envíos en poco tiempo. Por favor espera unos minutos antes de reintentar.'
+          );
+        } else {
+          setServerError(
+            payload?.message ||
+              'No se pudo registrar tu hoja de reclamación. Verifica los datos e intenta nuevamente.'
+          );
+        }
+        return;
       }
 
       const submissionResult: ClaimSubmissionResult = {
-        claimCode: generatedCode,
-        submittedAt: now.toLocaleDateString('es-PE', {
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        maxResponseDate: responseDate.toLocaleDateString('es-PE', {
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        }),
+        claimCode: payload.claimCode,
+        submittedAt: formatLimaDateTime(payload.submittedAt),
+        maxResponseDate: formatLimaDate(payload.maxResponseDate),
         data: { ...formData },
       };
 
       setReceipt(submissionResult);
-      setIsSubmitting(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 400);
+    } catch {
+      setServerError(
+        'Error de conexión al enviar tu hoja de reclamación. Tu formulario no se perdió; intenta nuevamente.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (receipt) {
     return (
       <ClaimsBookReceipt
         receipt={receipt}
+        onGoToLookup={onGoToLookup}
         onReset={() => {
           setReceipt(null);
           setFormData(INITIAL_FORM_DATA);
           setErrors({});
+          setEmailSuggestion(null);
+          setServerError(null);
+          if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            setClientRequestId(crypto.randomUUID());
+          }
         }}
       />
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8" noValidate>
+    <form onSubmit={handleSubmit} className="space-y-8 text-[#1c1917]" noValidate>
       {/* Informative Guidance Card (Diferencia legal entre Reclamo y Queja) */}
       <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-amber-950 space-y-2 text-xs sm:text-sm">
         <div className="flex items-center gap-2 font-bold text-amber-900">
@@ -160,37 +331,73 @@ export function ClaimsBookForm() {
 
       {/* BLOQUE 1: IDENTIFICACIÓN DEL CONSUMIDOR */}
       <div className="bg-white rounded-3xl border border-stone-200 p-5 sm:p-7 space-y-5 shadow-xs">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-stone-100">
-          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#005141] flex items-center justify-center font-bold">
-            <User className="w-4 h-4" />
+        <div className="flex items-center justify-between gap-2.5 pb-3 border-b border-stone-100 flex-wrap">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#005141] flex items-center justify-center font-bold">
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-[#1c1917]">
+                1. Identificación del Consumidor Reclamante
+              </h3>
+              <p className="text-xs text-stone-500">Datos personales conforme a la Ley N° 29733</p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base sm:text-lg font-bold text-[#1c1917]">
-              1. Identificación del Consumidor Reclamante
-            </h3>
-            <p className="text-xs text-stone-500">Datos personales conforme a la Ley N° 29733</p>
-          </div>
+          {prefilledFromAccount ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#005141]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Autocompletado de tu cuenta</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fetchAndApplyProfile(true)}
+              disabled={isLoadingProfile}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-emerald-50 border border-stone-200 hover:border-emerald-200 text-[11px] font-bold text-stone-700 hover:text-[#005141] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{isLoadingProfile ? 'Cargando datos...' : 'Usar datos de mi cuenta'}</span>
+            </button>
+          )}
         </div>
+
+        {profileNotice && (
+          <div className="px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600 flex items-center justify-between gap-2">
+            <span>{profileNotice}</span>
+            <a
+              href="/login?redirect=/libro-de-reclamaciones"
+              className="font-bold text-[#005141] underline hover:no-underline shrink-0"
+            >
+              Iniciar sesión
+            </a>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Nombre completo */}
           <div id="field-fullName" className="sm:col-span-2 space-y-1">
-            <label className="text-xs font-bold text-stone-700">
-              Nombre y Apellido Completo <span className="text-rose-500">*</span>
+            <label htmlFor="input-fullName" className="text-xs font-bold text-stone-700">
+              Nombre y Apellido Completo <span aria-hidden="true" className="text-rose-500">*</span>
             </label>
             <input
+              id="input-fullName"
               type="text"
               name="fullName"
               value={formData.fullName}
               onChange={handleChange}
+              onBlur={handleFieldBlur}
+              autoComplete="name"
+              required
+              aria-invalid={Boolean(errors.fullName)}
+              aria-describedby={errors.fullName ? 'error-fullName' : undefined}
               placeholder="Ej. Carmen Rosa Rodríguez Flores"
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-all outline-hidden ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-[#1c1917] placeholder:text-stone-400 text-xs sm:text-sm transition-all outline-hidden ${
                 errors.fullName
                   ? 'border-rose-300 bg-rose-50/50 focus:border-rose-500'
                   : 'border-stone-200 focus:border-[#005141] focus:ring-1 focus:ring-[#005141]'
               }`}
             />
-            {errors.fullName && <p className="text-[11px] text-rose-600 font-medium">{errors.fullName}</p>}
+            {errors.fullName && <p id="error-fullName" className="text-[11px] text-rose-600 font-medium">{errors.fullName}</p>}
           </div>
 
           {/* Tipo Documento */}
@@ -257,22 +464,53 @@ export function ClaimsBookForm() {
 
           {/* Correo Electrónico */}
           <div id="field-email" className="space-y-1">
-            <label className="text-xs font-bold text-stone-700">
-              Correo Electrónico (donde recibirás la constancia) <span className="text-rose-500">*</span>
+            <label htmlFor="input-email" className="text-xs font-bold text-stone-700">
+              Correo Electrónico (donde recibirás la constancia) <span aria-hidden="true" className="text-rose-500">*</span>
             </label>
             <input
+              id="input-email"
               type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}
+              onBlur={handleFieldBlur}
+              autoComplete="email"
+              inputMode="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'help-email error-email' : 'help-email'}
               placeholder="tucorreo@ejemplo.com"
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-all outline-hidden ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-[#1c1917] placeholder:text-stone-400 text-xs sm:text-sm transition-all outline-hidden ${
                 errors.email
                   ? 'border-rose-300 bg-rose-50/50 focus:border-rose-500'
                   : 'border-stone-200 focus:border-[#005141] focus:ring-1 focus:ring-[#005141]'
               }`}
             />
-            {errors.email && <p className="text-[11px] text-rose-600 font-medium">{errors.email}</p>}
+            <p id="help-email" className="text-[11px] text-stone-500">
+              Enviaremos la copia fiel y la respuesta oficial aquí (revisa también Spam o Promociones).
+            </p>
+            {emailSuggestion && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                <span>
+                  ¿Quisiste decir <strong>{emailSuggestion}</strong>?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormData((prev) => ({ ...prev, email: emailSuggestion }));
+                    setEmailSuggestion(null);
+                    setErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                  className="font-bold text-[#005141] underline hover:no-underline cursor-pointer shrink-0"
+                >
+                  Corregir
+                </button>
+              </div>
+            )}
+            {errors.email && <p id="error-email" className="text-[11px] text-rose-600 font-medium">{errors.email}</p>}
           </div>
 
           {/* Domicilio */}
@@ -286,7 +524,7 @@ export function ClaimsBookForm() {
               value={formData.address}
               onChange={handleChange}
               placeholder="Av. Larco 1234, Dpto. 401"
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-all outline-hidden ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-[#1c1917] placeholder:text-stone-400 text-xs sm:text-sm transition-all outline-hidden ${
                 errors.address
                   ? 'border-rose-300 bg-rose-50/50 focus:border-rose-500'
                   : 'border-stone-200 focus:border-[#005141] focus:ring-1 focus:ring-[#005141]'
@@ -330,7 +568,7 @@ export function ClaimsBookForm() {
               value={formData.district}
               onChange={handleChange}
               placeholder="Ej. Miraflores, San Isidro, Surco..."
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-all outline-hidden ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-[#1c1917] placeholder:text-stone-400 text-xs sm:text-sm transition-all outline-hidden ${
                 errors.district
                   ? 'border-rose-300 bg-rose-50/50 focus:border-rose-500'
                   : 'border-stone-200 focus:border-[#005141] focus:ring-1 focus:ring-[#005141]'
@@ -604,6 +842,15 @@ export function ClaimsBookForm() {
           </span>
         </label>
         {errors.acceptTerms && <p className="text-[11px] text-rose-600 font-bold pl-8">{errors.acceptTerms}</p>}
+
+        {serverError && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium"
+          >
+            {serverError}
+          </div>
+        )}
 
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
           <span className="text-[11px] text-stone-500 flex items-center gap-1.5">

@@ -20,6 +20,7 @@ import {
   matSellOutline,
   matCategoryOutline,
   matPercentOutline,
+  matGavelOutline,
 } from '@ng-icons/material-symbols/outline';
 
 export interface AdminSidebarSections {
@@ -47,6 +48,7 @@ export interface AdminSidebarSections {
       matSellOutline,
       matCategoryOutline,
       matPercentOutline,
+      matGavelOutline,
     }),
   ],
   selector: 'app-admin-sidebar',

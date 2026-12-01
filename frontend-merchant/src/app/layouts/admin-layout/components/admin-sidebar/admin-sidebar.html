@@ -241,6 +241,17 @@
             <span>Registros de Auditoría</span>
           </a>
 
+          <!-- Libro de Reclamaciones -->
+          <a
+            routerLink="/admin/claims-book"
+            routerLinkActive="bg-white/10 text-white font-bold border-l-3 border-primary"
+            (click)="closeSidebar.emit()"
+            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sidebar-muted hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <ng-icon name="matGavelOutline" class="text-[18px]" />
+            <span>Libro de Reclamaciones</span>
+          </a>
+
           <!-- Configuración de Plataforma -->
           <a
             routerLink="/admin/settings"

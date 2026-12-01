@@ -1,0 +1,372 @@
+<div class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+        <ng-icon name="matGavelOutline" class="text-[22px]" />
+      </div>
+      <div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-stone-900 tracking-tight">
+          Libro de Reclamaciones Virtual
+        </h1>
+        <p class="text-xs sm:text-sm text-stone-500">
+          Gestión legal de quejas y reclamos (Ley N° 29571 • Plazo improrrogable 15 días hábiles)
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        (click)="refreshAll()"
+        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-xs font-bold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
+      >
+        <ng-icon name="matRefreshOutline" class="text-[16px]" />
+        <span>Actualizar</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="exportCsv()"
+        [disabled]="isExporting()"
+        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+      >
+        <ng-icon name="matDownloadOutline" class="text-[16px]" />
+        <span>{{ isExporting() ? 'Exportando...' : 'Exportar CSV (INDECOPI)' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SLA KPI Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Pendientes</span>
+      <p class="text-2xl font-black text-amber-600 mt-1">{{ metrics().pendingCount }}</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">En Revisión</span>
+      <p class="text-2xl font-black text-sky-600 mt-1">{{ metrics().inReviewCount }}</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Por Vencer (≤ 3d)</span>
+      <p class="text-2xl font-black text-orange-600 mt-1">{{ metrics().dueSoonCount }}</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-stone-200 p-4">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Vencidos</span>
+      <p class="text-2xl font-black text-rose-600 mt-1">{{ metrics().overdueCount }}</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-stone-200 p-4 col-span-2 lg:col-span-1">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Atendidos</span>
+      <p class="text-2xl font-black text-emerald-600 mt-1">{{ metrics().respondedCount }}</p>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="bg-white rounded-2xl border border-stone-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+    <div class="lg:col-span-2 relative">
+      <ng-icon name="matSearchOutline" class="text-[18px] text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <input
+        type="text"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        (keyup.enter)="applyFilters()"
+        placeholder="Buscar código, DNI, pedido, tienda o nombre..."
+        class="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-primary"
+      />
+    </div>
+
+    <select
+      [ngModel]="statusFilter()"
+      (ngModelChange)="statusFilter.set($event); applyFilters()"
+      class="px-3 py-2 rounded-xl border border-stone-200 text-xs bg-white focus:outline-none focus:border-primary"
+    >
+      <option value="">Todos los estados</option>
+      <option value="PENDIENTE">Pendiente</option>
+      <option value="EN_REVISION">En revisión</option>
+      <option value="RESPONDIDO">Respondido</option>
+      <option value="CERRADO">Cerrado</option>
+    </select>
+
+    <select
+      [ngModel]="typeFilter()"
+      (ngModelChange)="typeFilter.set($event); applyFilters()"
+      class="px-3 py-2 rounded-xl border border-stone-200 text-xs bg-white focus:outline-none focus:border-primary"
+    >
+      <option value="">Reclamo y Queja</option>
+      <option value="RECLAMO">Reclamo</option>
+      <option value="QUEJA">Queja</option>
+    </select>
+
+    <input
+      type="date"
+      [ngModel]="fromDate()"
+      (ngModelChange)="fromDate.set($event); applyFilters()"
+      aria-label="Fecha desde"
+      class="px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-primary"
+    />
+
+    <div class="flex items-center gap-2">
+      <input
+        type="date"
+        [ngModel]="toDate()"
+        (ngModelChange)="toDate.set($event); applyFilters()"
+        aria-label="Fecha hasta"
+        class="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-primary"
+      />
+      <button
+        type="button"
+        (click)="clearFilters()"
+        class="px-2.5 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50 cursor-pointer shrink-0"
+      >
+        Limpiar
+      </button>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+    @if (isLoading()) {
+      <div class="p-10 text-center text-xs text-stone-500">Cargando hojas de reclamación...</div>
+    } @else if (claims().length === 0) {
+      <div class="p-10 text-center text-xs text-stone-500">
+        No se encontraron reclamaciones con los filtros seleccionados.
+      </div>
+    } @else {
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-stone-50 border-b border-stone-200 text-[11px] uppercase tracking-wider text-stone-500">
+              <th class="py-3 px-4 font-bold">Código</th>
+              <th class="py-3 px-4 font-bold">Consumidor</th>
+              <th class="py-3 px-4 font-bold">Tipo</th>
+              <th class="py-3 px-4 font-bold">Orden / Tienda</th>
+              <th class="py-3 px-4 font-bold">Estado</th>
+              <th class="py-3 px-4 font-bold">SLA (15d hábiles)</th>
+              <th class="py-3 px-4 font-bold text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-stone-100">
+            @for (item of claims(); track item.id) {
+              <tr class="hover:bg-stone-50/70 transition-colors">
+                <td class="py-3 px-4 font-mono font-bold text-primary">{{ item.claimCode }}</td>
+                <td class="py-3 px-4">
+                  <div class="font-semibold text-stone-900">{{ maskName(item.fullName) }}</div>
+                  <div class="text-[11px] text-stone-500 font-mono">{{ item.documentType }} {{ maskDocument(item.documentNumber) }}</div>
+                </td>
+                <td class="py-3 px-4">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                    [class.bg-rose-100]="item.claimType === 'RECLAMO'"
+                    [class.text-rose-800]="item.claimType === 'RECLAMO'"
+                    [class.bg-amber-100]="item.claimType === 'QUEJA'"
+                    [class.text-amber-800]="item.claimType === 'QUEJA'"
+                  >
+                    {{ item.claimType }}
+                  </span>
+                </td>
+                <td class="py-3 px-4 text-stone-600">
+                  <div>{{ item.orderNumber || '—' }}</div>
+                  <div class="text-[11px] text-stone-400">{{ item.storeName || '' }}</div>
+                </td>
+                <td class="py-3 px-4">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ statusBadgeClass(item.status) }}">
+                    {{ item.status }}
+                  </span>
+                </td>
+                <td class="py-3 px-4">
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ slaBadgeClass(item) }}">
+                    {{ slaLabel(item) }}
+                  </span>
+                  <div class="text-[10px] text-stone-400 mt-0.5">Límite: {{ item.maxResponseDate }}</div>
+                </td>
+                <td class="py-3 px-4 text-right">
+                  <button
+                    type="button"
+                    (click)="openDetail(item)"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-primary hover:text-white text-stone-700 font-bold transition-colors cursor-pointer"
+                  >
+                    <ng-icon name="matVisibilityOutline" class="text-[15px]" />
+                    <span>Gestionar</span>
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="p-4 border-t border-stone-100">
+        <app-pagination
+          [currentPage]="currentPage()"
+          [pageSize]="pageSize()"
+          [totalItems]="totalItems()"
+          (pageChange)="onPageChange($event)"
+        />
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Detail & Official Response Modal (Animated & PII-Protected) -->
+@if (selectedClaim(); as claim) {
+  <div
+    class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+    [class.modal-backdrop-enter]="!isClosingModal()"
+    [class.modal-backdrop-exit]="isClosingModal()"
+    (click)="closeDetail()"
+  >
+    <div
+      class="bg-white rounded-3xl border border-stone-200 max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5"
+      [class.modal-dialog-enter]="!isClosingModal()"
+      [class.modal-dialog-exit]="isClosingModal()"
+      (click)="$event.stopPropagation()"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="claim-modal-title"
+    >
+      <div class="flex items-start justify-between gap-4 border-b border-stone-200 pb-4">
+        <div>
+          <span class="font-mono text-xs font-black text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+            {{ claim.claimCode }}
+          </span>
+          <h2 id="claim-modal-title" class="text-lg font-extrabold text-stone-900 mt-2">
+            Hoja de Reclamación — {{ claim.claimType }}
+          </h2>
+          <p class="text-xs text-stone-500">
+            Límite legal: <strong>{{ claim.maxResponseDate }}</strong> • {{ slaLabel(claim) }}
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="togglePii()"
+            [disabled]="isRevealingPii()"
+            class="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-stone-700 cursor-pointer disabled:opacity-50"
+          >
+            <ng-icon [name]="isPiiRevealed() ? 'matVisibilityOffOutline' : 'matVisibilityOutline'" class="text-[15px]" />
+            <span>{{ isRevealingPii() ? 'Auditando...' : (isPiiRevealed() ? 'Ocultar PII (' + piiRemainingSeconds() + 's)' : 'Revelar PII') }}</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="closeDetail()"
+            class="btn-tactile p-2 rounded-xl hover:bg-stone-100 text-stone-500 cursor-pointer"
+            aria-label="Cerrar detalle"
+          >
+            <ng-icon name="matCloseOutline" class="text-[20px]" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Consumer & Good Info -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-stone-50 p-4 rounded-2xl border border-stone-200">
+        <div>
+          <span class="text-stone-400 flex items-center gap-1">
+            <ng-icon name="matLockOutline" class="text-[12px]" />
+            <span>Consumidor (Ley N° 29733)</span>
+          </span>
+          <strong class="text-stone-900">{{ isPiiRevealed() && revealedPii() ? revealedPii()!.fullName : claim.fullName }}</strong>
+          <div class="text-stone-600 font-mono">
+            {{ claim.documentType }} {{ isPiiRevealed() && revealedPii() ? revealedPii()!.documentNumber : claim.documentNumber }}
+          </div>
+          <div class="text-stone-600">
+            {{ isPiiRevealed() && revealedPii() ? revealedPii()!.email : claim.email }} • {{ isPiiRevealed() && revealedPii() ? revealedPii()!.phone : claim.phone }}
+          </div>
+        </div>
+        <div>
+          <span class="text-stone-400 block">Domicilio</span>
+          <span class="text-stone-800">
+            {{ isPiiRevealed() && revealedPii() ? revealedPii()!.address : claim.address }} — {{ claim.district }}, {{ claim.province }}, {{ claim.department }}
+          </span>
+          @if (claim.minor && claim.parentName) {
+            <div class="text-amber-700 font-semibold mt-1">
+              Apoderado: {{ isPiiRevealed() && revealedPii() ? revealedPii()!.parentName : claim.parentName }}
+            </div>
+          }
+        </div>
+        <div>
+          <span class="text-stone-400 block">Bien Contratado ({{ claim.goodType }})</span>
+          <strong class="text-stone-900">S/ {{ claim.claimedAmount | number: '1.2-2' }}</strong>
+          <div class="text-stone-700">{{ claim.goodDescription }}</div>
+        </div>
+        <div>
+          <span class="text-stone-400 block">Orden / Comercio Referido</span>
+          <span class="text-stone-800 font-mono">{{ claim.orderNumber || 'No especificado' }}</span>
+          @if (claim.storeName) {
+            <div class="text-stone-600">{{ claim.storeName }}</div>
+          }
+        </div>
+      </div>
+
+      <!-- Facts & Request -->
+      <div class="space-y-3 text-xs">
+        <div>
+          <span class="font-bold text-stone-600 block mb-1">Detalle de los hechos:</span>
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200 whitespace-pre-line text-stone-800">
+            {{ claim.claimDetail }}
+          </div>
+        </div>
+        <div>
+          <span class="font-bold text-stone-600 block mb-1">Pedido del consumidor:</span>
+          <div class="p-3 rounded-xl bg-teal-50/60 border border-teal-200 whitespace-pre-line text-stone-800">
+            {{ claim.consumerRequest }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Action & Official Response Form -->
+      <div class="border-t border-stone-200 pt-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-stone-700">Respuesta Oficial al Consumidor</span>
+          @if (claim.status === 'PENDIENTE') {
+            <button
+              type="button"
+              (click)="markInReview()"
+              [disabled]="isSubmitting()"
+              class="px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold hover:bg-sky-100 cursor-pointer"
+            >
+              Marcar En Revisión
+            </button>
+          }
+        </div>
+
+        <textarea
+          rows="4"
+          [ngModel]="responseText()"
+          (ngModelChange)="responseText.set($event)"
+          [disabled]="claim.status === 'CERRADO'"
+          placeholder="Redacta la respuesta oficial conforme al Art. 24 de la Ley N° 29571 (mínimo 10 caracteres)..."
+          class="w-full p-3 rounded-xl border border-stone-200 text-xs focus:outline-none focus:border-primary disabled:bg-stone-100"
+        ></textarea>
+
+        @if (claim.status !== 'CERRADO') {
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <select
+              [ngModel]="responseTargetStatus()"
+              (ngModelChange)="responseTargetStatus.set($event)"
+              class="px-3 py-2 rounded-xl border border-stone-200 text-xs bg-white"
+            >
+              <option value="RESPONDIDO">Guardar como RESPONDIDO</option>
+              <option value="CERRADO">Responder y CERRAR reclamo</option>
+            </select>
+
+            <button
+              type="button"
+              (click)="submitResponse()"
+              [disabled]="isSubmitting() || responseText().trim().length < 10"
+              class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+            >
+              <ng-icon name="matSendOutline" class="text-[16px]" />
+              <span>{{ isSubmitting() ? 'Enviando...' : 'Registrar y Enviar Respuesta' }}</span>
+            </button>
+          </div>
+        } @else if (claim.respondedAt) {
+          <p class="text-[11px] text-stone-500">
+            Respondido por {{ claim.respondedByName || 'Administrador' }} el {{ claim.respondedAt | date: 'dd/MM/yyyy HH:mm' }}
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+}

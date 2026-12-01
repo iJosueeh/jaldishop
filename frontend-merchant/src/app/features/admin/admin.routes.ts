@@ -61,6 +61,11 @@ export const ADMIN_ROUTES: Routes = [
       import('./audit-logs/admin-audit-logs').then((m) => m.AdminAuditLogs),
   },
   {
+    path: 'claims-book',
+    loadComponent: () =>
+      import('./claims-book/admin-claims-book').then((m) => m.AdminClaimsBook),
+  },
+  {
     path: '',
     redirectTo: 'dashboard',
     pathMatch: 'full',
