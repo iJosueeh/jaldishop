@@ -7,9 +7,10 @@ import { LEGAL_META } from '../../constants/legalMeta';
 interface ClaimsBookReceiptProps {
   receipt: ClaimSubmissionResult;
   onReset: () => void;
+  onGoToLookup?: (claimCode: string) => void;
 }
 
-export function ClaimsBookReceipt({ receipt, onReset }: ClaimsBookReceiptProps) {
+export function ClaimsBookReceipt({ receipt, onReset, onGoToLookup }: ClaimsBookReceiptProps) {
   const { claimCode, submittedAt, maxResponseDate, data } = receipt;
 
   const handlePrint = () => {
@@ -37,6 +38,15 @@ export function ClaimsBookReceipt({ receipt, onReset }: ClaimsBookReceiptProps) 
         </div>
 
         <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          {onGoToLookup && (
+            <button
+              type="button"
+              onClick={() => onGoToLookup(claimCode)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-200 text-[#005141] text-xs font-bold hover:bg-emerald-100/50 transition-all cursor-pointer"
+            >
+              <span>Consultar seguimiento</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handlePrint}

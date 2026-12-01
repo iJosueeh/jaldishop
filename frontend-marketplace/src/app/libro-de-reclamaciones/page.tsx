@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, Scale, ShieldCheck } from 'lucide-react';
 import { Container } from '@/shared/components/ui/Container';
-import { ClaimsBookForm } from '@/features/legal/components/claims-book/ClaimsBookForm';
+import { ClaimsBookWorkspace } from '@/features/legal/components/claims-book/ClaimsBookWorkspace';
 import { Footer } from '@/shared/components/layout/Footer';
 import { LEGAL_META } from '@/features/legal/constants/legalMeta';
 
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function LibroReclamacionesPage() {
   return (
-    <div className="min-h-screen bg-[#faf7f2] flex flex-col pt-16 sm:pt-20">
+    <div className="min-h-screen bg-[#faf7f2] text-[#1c1917] flex flex-col pt-16 sm:pt-20">
       {/* 1. Header / Hero Section (Dark Editorial) */}
       <section className="bg-[#0a0a09] text-white py-12 sm:py-16 relative overflow-hidden border-b border-white/10">
         {/* Subtle Ambient Craft Lighting */}
@@ -79,10 +79,10 @@ export default function LibroReclamacionesPage() {
         </Container>
       </section>
 
-      {/* 2. Main Form Section */}
+      {/* 2. Main Form & Lookup Section */}
       <section className="py-8 sm:py-12 flex-1">
         <Container size="md">
-          <ClaimsBookForm />
+          <ClaimsBookWorkspace />
         </Container>
       </section>
 
