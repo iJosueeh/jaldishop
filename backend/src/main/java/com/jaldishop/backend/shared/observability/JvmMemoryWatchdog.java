@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.lang.management.BufferPoolMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryPoolMXBean;
@@ -52,13 +53,15 @@ public class JvmMemoryWatchdog {
         MemorySnapshot snapshot = snapshotSupplier.get();
         if (isUnderPressure(snapshot)) {
             log.warn(
-                    "memory_pressure heapUsedMb={} heapMaxMb={} heapRatio={} metaspaceUsedMb={} metaspaceMaxMb={} metaspaceRatio={} liveThreads={}",
+                    "memory_pressure heapUsedMb={} heapMaxMb={} heapRatio={} metaspaceUsedMb={} metaspaceMaxMb={} metaspaceRatio={} nonHeapUsedMb={} directUsedMb={} liveThreads={}",
                     snapshot.heapUsedBytes() / MB,
                     snapshot.heapMaxBytes() / MB,
                     formatRatio(snapshot.heapRatio()),
                     snapshot.metaspaceUsedBytes() / MB,
                     snapshot.metaspaceMaxBytes() / MB,
                     formatRatio(snapshot.metaspaceRatio()),
+                    snapshot.nonHeapUsedBytes() / MB,
+                    snapshot.directUsedBytes() / MB,
                     snapshot.liveThreads()
             );
         }
@@ -86,13 +89,25 @@ public class JvmMemoryWatchdog {
             }
         }
 
+        MemoryUsage nonHeap = memoryMXBean.getNonHeapMemoryUsage();
+        long nonHeapUsed = nonHeap != null ? nonHeap.getUsed() : 0L;
+        long directUsed = 0L;
+        for (BufferPoolMXBean pool : ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class)) {
+            if ("direct".equals(pool.getName())) {
+                directUsed = pool.getMemoryUsed();
+                break;
+            }
+        }
+
         ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
         return new MemorySnapshot(
                 heap.getUsed(),
                 heap.getMax(),
                 metaspaceUsed,
                 metaspaceMax,
-                threadMXBean.getThreadCount()
+                threadMXBean.getThreadCount(),
+                nonHeapUsed,
+                directUsed
         );
     }
 
@@ -105,8 +120,20 @@ public class JvmMemoryWatchdog {
             long heapMaxBytes,
             long metaspaceUsedBytes,
             long metaspaceMaxBytes,
-            int liveThreads
+            int liveThreads,
+            long nonHeapUsedBytes,
+            long directUsedBytes
     ) {
+        public MemorySnapshot(
+                long heapUsedBytes,
+                long heapMaxBytes,
+                long metaspaceUsedBytes,
+                long metaspaceMaxBytes,
+                int liveThreads
+        ) {
+            this(heapUsedBytes, heapMaxBytes, metaspaceUsedBytes, metaspaceMaxBytes, liveThreads, 0L, 0L);
+        }
+
         public double heapRatio() {
             return heapMaxBytes > 0 ? (double) heapUsedBytes / heapMaxBytes : 0.0;
         }

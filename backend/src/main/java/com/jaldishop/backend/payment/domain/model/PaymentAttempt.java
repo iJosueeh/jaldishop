@@ -435,4 +435,12 @@ public class PaymentAttempt {
         this.updatedAt = now != null ? now : Instant.now();
     }
 
+    /** Clears the active worker token while keeping a cooldown until the next remote poll is allowed. */
+    public void deferReconciliationUntil(Instant nextAllowedAt, Instant now) {
+        Instant effectiveNow = now != null ? now : Instant.now();
+        this.reconciliationClaimToken = null;
+        this.reconciliationLeaseExpiresAt = nextAllowedAt;
+        this.updatedAt = effectiveNow;
+    }
+
 }
