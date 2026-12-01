@@ -15,12 +15,14 @@ import {
   ShieldCheck,
   ArrowLeft,
   ChevronRight,
+  LogOut,
   X,
 } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
 import { useUnreadNotificationsCount } from '../hooks/useCustomerNotifications';
 import { useCustomerProfile } from '../hooks/useCustomerProfile';
 import { useCustomerOrdersPaged } from '../hooks/useCustomerOrdersPaged';
+import { useCustomerSession } from '../hooks/useCustomerSession';
 
 type SectionId = 'summary' | 'finance' | 'community' | 'account';
 
@@ -62,6 +64,7 @@ export function CustomerNav({ isOpen = false, onClose }: CustomerNavProps) {
   const { unreadCount } = useUnreadNotificationsCount(true);
   const { data: profile } = useCustomerProfile();
   const { totalElements: activeOrdersCount } = useCustomerOrdersPaged(ACTIVE_ORDERS_COUNT_PARAMS);
+  const { logout } = useCustomerSession();
 
   const groups: NavGroup[] = [
     {
@@ -299,8 +302,8 @@ export function CustomerNav({ isOpen = false, onClose }: CustomerNavProps) {
         </nav>
       </div>
 
-      {/* Pie del Sidebar: Retorno al Marketplace */}
-      <div className="p-3 border-t border-sidebar-border">
+      {/* Pie del Sidebar: Retorno al Marketplace + Cerrar sesión */}
+      <div className="p-3 border-t border-sidebar-border space-y-1">
         <Link
           href="/"
           onClick={() => isOpen && onClose?.()}
@@ -309,6 +312,17 @@ export function CustomerNav({ isOpen = false, onClose }: CustomerNavProps) {
           <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="truncate">Explorar comercios locales</span>
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            if (isOpen) onClose?.();
+            logout();
+          }}
+          className="w-full min-h-[44px] lg:min-h-9 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:text-white hover:bg-rose-500/20 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">Cerrar sesión</span>
+        </button>
       </div>
     </aside>
   );

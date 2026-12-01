@@ -28,8 +28,10 @@ vi.mock('../hooks/useCustomerOrdersPaged', () => ({
   }),
 }));
 
+const logoutMock = vi.fn();
+
 vi.mock('../hooks/useCustomerSession', () => ({
-  useCustomerSession: () => ({ isAuthenticated: true, user: null, logout: vi.fn() }),
+  useCustomerSession: () => ({ isAuthenticated: true, user: null, logout: logoutMock }),
 }));
 
 vi.mock('../hooks/useCustomerOrderRealtime', () => ({
@@ -53,6 +55,7 @@ vi.mock('../hooks/useCustomerProfile', () => ({
 
 beforeEach(() => {
   mockPathname = '/mi-jaldishop';
+  logoutMock.mockClear();
 });
 
 describe('CustomerNav & CustomerShell', () => {
@@ -121,5 +124,20 @@ describe('CustomerNav & CustomerShell', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('calls logout when clicking Cerrar sesión in sidebar and header', () => {
+    render(
+      <CustomerShell>
+        <div>Contenido</div>
+      </CustomerShell>
+    );
+
+    const logoutButtons = screen.getAllByRole('button', { name: /Cerrar sesión/i });
+    expect(logoutButtons.length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(logoutButtons[0]);
+    fireEvent.click(logoutButtons[1]);
+    expect(logoutMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -3,6 +3,7 @@ package com.jaldishop.backend.store.infrastructure.persistence.repository;
 import com.jaldishop.backend.store.domain.enums.StoreStatus;
 import com.jaldishop.backend.store.infrastructure.persistence.entity.StoreEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -52,6 +53,23 @@ public interface StoreJpaRepository extends JpaRepository<StoreEntity, UUID> {
     List<StoreEntity> searchStores(
             @Param("query") String query,
             @Param("status") StoreStatus status
+    );
+
+    @EntityGraph(attributePaths = "categories")
+    @Query("""
+            SELECT s FROM StoreEntity s
+            WHERE (:status IS NULL OR s.status = :status)
+              AND (:query IS NULL OR :query = ''
+                OR LOCATE(LOWER(CAST(FUNCTION('public.unaccent', :query) AS String)),
+                          LOWER(CAST(FUNCTION('public.unaccent', s.name) AS String))) > 0
+                OR LOCATE(LOWER(CAST(FUNCTION('public.unaccent', :query) AS String)),
+                          LOWER(CAST(FUNCTION('public.unaccent', s.slug) AS String))) > 0)
+            ORDER BY s.createdAt DESC
+            """)
+    List<StoreEntity> searchStores(
+            @Param("query") String query,
+            @Param("status") StoreStatus status,
+            Pageable pageable
     );
 
     @Modifying

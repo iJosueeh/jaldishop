@@ -32,6 +32,20 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./stores/admin-stores').then((m) => m.AdminStores),
   },
   {
+    path: 'store-categories',
+    loadComponent: () =>
+      import('./store-categories/admin-store-categories').then(
+        (m) => m.AdminStoreCategories
+      ),
+  },
+  {
+    path: 'fee-policies',
+    loadComponent: () =>
+      import('./fee-policies/admin-fee-policies').then(
+        (m) => m.AdminFeePolicies
+      ),
+  },
+  {
     path: 'merchants',
     loadComponent: () =>
       import('./merchants/admin-merchants').then((m) => m.AdminMerchants),

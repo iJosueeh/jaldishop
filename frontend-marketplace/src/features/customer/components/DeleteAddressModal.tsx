@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CustomerAddress } from '../types/customer.types';
 import { Button } from '@/shared/components/ui/Button';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
@@ -22,6 +22,17 @@ export function DeleteAddressModal({
   isDeleting,
   hasMultipleAddresses,
 }: DeleteAddressModalProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isDeleting) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isDeleting, onClose]);
+
   if (!isOpen || !address) return null;
 
   const handleDelete = async () => {

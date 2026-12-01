@@ -140,6 +140,13 @@ class AdminStoreControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Tienda Demo"))
                 .andExpect(jsonPath("$[0].slug").value("tienda-demo"));
+
+        mockMvc.perform(get("/api/v1/admin/stores")
+                        .param("query", "Tienda")
+                        .param("limit", "20")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(getAdminStoresService).execute(new GetAdminStoresQuery("Tienda", null, 20));
     }
 
     @Test

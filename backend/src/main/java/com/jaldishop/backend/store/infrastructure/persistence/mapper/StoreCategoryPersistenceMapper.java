@@ -17,6 +17,7 @@ public class StoreCategoryPersistenceMapper {
                 entity.getName(),
                 entity.getSlug(),
                 entity.getDescription(),
+                entity.getDisplayOrder(),
                 StoreCategoryStatus.valueOf(entity.getStatus()),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
@@ -32,6 +33,7 @@ public class StoreCategoryPersistenceMapper {
                 domain.getName(),
                 domain.getSlug(),
                 domain.getDescription(),
+                domain.getDisplayOrder(),
                 domain.getStatus().name(),
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()

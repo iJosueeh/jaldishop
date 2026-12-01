@@ -73,6 +73,12 @@ public class ChangeStoreStatusService {
                     command.targetStatus().name(),
                     command.adminId()
             ));
+            eventPublisher.publishEvent(
+                    com.jaldishop.backend.shared.infrastructure.revalidation.MarketplaceRevalidationEvent.storeUpdated(
+                            saved.getId(),
+                            saved.getSlug()
+                    )
+            );
         }
 
         return saved;

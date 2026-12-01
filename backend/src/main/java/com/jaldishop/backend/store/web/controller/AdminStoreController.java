@@ -17,6 +17,8 @@ import com.jaldishop.backend.store.web.dto.AdminStoreDetailResponse;
 import com.jaldishop.backend.store.web.dto.AdminStoreSummaryResponse;
 import com.jaldishop.backend.store.web.mapper.AdminStoreResponseMapper;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -76,9 +78,10 @@ public class AdminStoreController {
     public ResponseEntity<List<AdminStoreSummaryResponse>> listStores(
             @RequestParam(required = false)
             @Size(max = 100, message = "El texto de búsqueda no puede exceder 100 caracteres") String query,
-            @RequestParam(required = false) StoreStatus status
+            @RequestParam(required = false) StoreStatus status,
+            @RequestParam(required = false) @Min(1) @Max(100) Integer limit
     ) {
-        List<Store> stores = getAdminStoresService.execute(new GetAdminStoresQuery(query, status));
+        List<Store> stores = getAdminStoresService.execute(new GetAdminStoresQuery(query, status, limit));
         List<AdminStoreSummaryResponse> response = stores.stream()
                 .map(responseMapper::toSummary)
                 .toList();

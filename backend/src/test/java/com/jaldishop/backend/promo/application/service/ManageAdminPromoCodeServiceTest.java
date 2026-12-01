@@ -36,7 +36,7 @@ class ManageAdminPromoCodeServiceTest {
     @Test
     void createsGlobalBannerPromoAndClearsPreviousBanners() {
         var service = new ManageAdminPromoCodeService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
-        when(repository.existsByCodeIgnoreCase("JALDI10")).thenReturn(false);
+        when(repository.existsGlobalByCodeIgnoreCase("JALDI10")).thenReturn(false);
         when(repository.save(any(PromoCode.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PromoCodeCommand cmd = new PromoCodeCommand(
@@ -65,7 +65,7 @@ class ManageAdminPromoCodeServiceTest {
     @Test
     void rejectsDuplicateCodeCaseInsensitive() {
         var service = new ManageAdminPromoCodeService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
-        when(repository.existsByCodeIgnoreCase("JALDI10")).thenReturn(true);
+        when(repository.existsGlobalByCodeIgnoreCase("JALDI10")).thenReturn(true);
 
         PromoCodeCommand cmd = new PromoCodeCommand(
                 "jaldi10", DiscountType.FIXED_AMOUNT, new BigDecimal("10.00"),

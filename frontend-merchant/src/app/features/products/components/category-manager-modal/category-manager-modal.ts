@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, HostListener, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matAddOutline,
@@ -9,6 +12,7 @@ import {
   matDeleteOutline,
   matEditOutline,
   matCategoryOutline,
+  matSearchOutline,
 } from '@ng-icons/material-symbols/outline';
 import { ProductCategory } from '../../../../core/models/product.models';
 import { ProductService } from '../../../../core/services/product.service';
@@ -29,6 +33,7 @@ import { DestructiveActionModal } from '../../../../shared/components/destructiv
       matDeleteOutline,
       matEditOutline,
       matCategoryOutline,
+      matSearchOutline,
     }),
   ],
   templateUrl: './category-manager-modal.html',
@@ -39,10 +44,74 @@ export class CategoryManagerModal {
   private readonly toast = inject(ToastService);
   private readonly errorHandler = inject(ErrorHandlerService);
 
+  private readonly destroyRef = inject(DestroyRef);
+
   readonly isOpen = input<boolean>(false);
   readonly storeId = input<string>('');
   readonly categories = input<ProductCategory[]>([]);
   readonly closeModal = output<void>();
+
+  readonly searchInput = signal<string>('');
+  readonly debouncedQuery = signal<string>('');
+  readonly statusFilter = signal<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  private readonly search$ = new Subject<string>();
+
+  readonly filteredCategories = computed(() => {
+    const q = this.debouncedQuery().trim().toLowerCase();
+    const st = this.statusFilter();
+    return this.categories().filter((c) => {
+      const catStatus = c.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      if (st !== 'ALL' && catStatus !== st) return false;
+      if (!q) return true;
+      return c.name.toLowerCase().includes(q);
+    });
+  });
+
+  readonly kpis = computed(() => {
+    const all = this.categories();
+    const active = all.filter((c) => c.status !== 'INACTIVE').length;
+    return { total: all.length, active, inactive: all.length - active };
+  });
+
+  readonly rendered = signal<boolean>(false);
+  readonly isClosing = signal<boolean>(false);
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.search$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((v) => this.debouncedQuery.set(v));
+
+    effect(() => {
+      const open = this.isOpen();
+      if (open) {
+        if (this.closeTimer) {
+          clearTimeout(this.closeTimer);
+          this.closeTimer = null;
+        }
+        this.isClosing.set(false);
+        this.rendered.set(true);
+      } else if (this.rendered()) {
+        this.isClosing.set(true);
+        this.closeTimer = setTimeout(() => {
+          this.rendered.set(false);
+          this.isClosing.set(false);
+          this.closeTimer = null;
+        }, 180);
+      }
+    });
+  }
+
+  onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget && !this.isClosing()) {
+      this.closeModal.emit();
+    }
+  }
+
+  onSearchChange(value: string): void {
+    this.searchInput.set(value);
+    this.search$.next(value);
+  }
 
   readonly newName = signal<string>('');
   readonly isCreating = signal<boolean>(false);

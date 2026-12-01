@@ -143,6 +143,8 @@ export const storeService = {
     try {
       const categories = await apiClient<StoreCategory[]>('/store-categories', {
         timeoutMs: 4000,
+        revalidate: 60,
+        tags: ['stores-directory'],
       });
       return Array.isArray(categories) ? categories : [];
     } catch {

@@ -7,6 +7,7 @@ import com.jaldishop.backend.promo.domain.enums.PromoScope;
 import com.jaldishop.backend.promo.domain.model.PromoCode;
 import com.jaldishop.backend.promo.domain.repository.PromoCodeRepository;
 import com.jaldishop.backend.shared.exception.ConflictException;
+import com.jaldishop.backend.shared.exception.ResourceConflictException;
 import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -35,9 +37,15 @@ public class ManageMerchantPromoCodeService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public PromoCodeResponse getById(UUID storeId, UUID promoId) {
+        return PromoCodeResponse.fromDomain(loadStorePromoOrThrow(storeId, promoId));
+    }
+
     public PromoCodeResponse create(UUID storeId, PromoCodeCommand cmd) {
         String normalizedCode = PromoCode.normalizeCode(cmd.code());
-        if (repository.existsByCodeIgnoreCase(normalizedCode)) {
+        if (repository.existsByStoreIdAndCodeIgnoreCase(storeId, normalizedCode)
+                || repository.existsGlobalByCodeIgnoreCase(normalizedCode)) {
             throw new ConflictException("PROMO_CODE_ALREADY_EXISTS", "Ya existe un código promocional con el código " + normalizedCode + ".");
         }
 
@@ -70,7 +78,8 @@ public class ManageMerchantPromoCodeService {
     public PromoCodeResponse update(UUID storeId, UUID promoId, PromoCodeCommand cmd) {
         PromoCode promo = loadStorePromoOrThrow(storeId, promoId);
         String normalizedCode = PromoCode.normalizeCode(cmd.code());
-        if (repository.existsByCodeIgnoreCaseAndIdNot(normalizedCode, promoId)) {
+        if (repository.existsByStoreIdAndCodeIgnoreCaseAndIdNot(storeId, normalizedCode, promoId)
+                || repository.existsGlobalByCodeIgnoreCase(normalizedCode)) {
             throw new ConflictException("PROMO_CODE_ALREADY_EXISTS", "Ya existe otro código promocional con el código " + normalizedCode + ".");
         }
 
@@ -100,6 +109,17 @@ public class ManageMerchantPromoCodeService {
 
     public void delete(UUID storeId, UUID promoId) {
         PromoCode promo = loadStorePromoOrThrow(storeId, promoId);
+        if (promo.getUsedCount() > 0) {
+            throw new ResourceConflictException(
+                    "PROMO_CODE_IN_USE",
+                    "Este cupón ya fue canjeado " + promo.getUsedCount() + " veces y no puede eliminarse. Desactívalo en su lugar.",
+                    Map.of(
+                            "suggestedAction", "DEACTIVATE",
+                            "currentStatus", promo.isActive() ? "ACTIVE" : "INACTIVE",
+                            "usedCount", promo.getUsedCount()
+                    )
+            );
+        }
         repository.deleteById(promo.getId());
     }
 

@@ -86,7 +86,10 @@ public class OrderSettlementListener {
             effectiveSubtotal = effectiveSubtotal.subtract(discountAmount).max(BigDecimal.ZERO);
         }
 
-        FeePolicy policy = feePolicyProvider.getEffectivePolicy();
+        FeePolicy policy = feePolicyProvider.getEffectivePolicy(storeId);
+        if (policy == null) {
+            policy = feePolicyProvider.getEffectivePolicy();
+        }
         PaymentBreakdown breakdown = feeCalculatorDomainService.calculateBreakdown(
                 orderId,
                 storeId,

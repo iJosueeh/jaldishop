@@ -5,6 +5,7 @@ import com.jaldishop.backend.identity.domain.model.Role;
 import com.jaldishop.backend.identity.domain.model.User;
 import com.jaldishop.backend.identity.domain.repository.RoleRepository;
 import com.jaldishop.backend.identity.domain.repository.UserRepository;
+import com.jaldishop.backend.shared.exception.BusinessRuleException;
 import com.jaldishop.backend.shared.exception.ConflictException;
 import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
 import org.springframework.security.access.AccessDeniedException;
@@ -60,12 +61,19 @@ public class UpdateUserRolesService {
             throw new AccessDeniedException("No se puede revocar el rol ADMIN mediante actualización genérica de roles. Utilice el caso de uso de revocación administrativa.");
         }
 
+        if (currentAdminId != null && userId.equals(currentAdminId) && !roleNames.contains(RoleName.ADMIN)) {
+            throw new IllegalArgumentException("No puedes removerte tu propio rol de administrador.");
+        }
+
         if (targetIsAdmin) {
             throw new AccessDeniedException("No se pueden modificar los roles de un administrador mediante este endpoint.");
         }
 
-        if (currentAdminId != null && userId.equals(currentAdminId) && !roleNames.contains(RoleName.ADMIN)) {
-            throw new IllegalArgumentException("No puedes removerte tu propio rol de administrador.");
+        if (roleNames.contains(RoleName.MERCHANT) && !targetUser.hasRole(RoleName.MERCHANT) && currentAdminId == null) {
+            throw new BusinessRuleException(
+                    "MERCHANT_ROLE_REQUIRES_STORE",
+                    "No se puede asignar el rol MERCHANT sin una tienda asociada."
+            );
         }
 
         Set<Role> resolvedRoles = new HashSet<>();

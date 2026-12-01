@@ -5,10 +5,12 @@ import com.jaldishop.backend.identity.domain.model.User;
 import com.jaldishop.backend.identity.domain.repository.UserRepository;
 import com.jaldishop.backend.shared.exception.ResourceConflictException;
 import com.jaldishop.backend.shared.exception.ResourceNotFoundException;
+import com.jaldishop.backend.shared.infrastructure.revalidation.MarketplaceRevalidationEvent;
 import com.jaldishop.backend.store.domain.model.Store;
 import com.jaldishop.backend.store.domain.port.StoreMediaCleaner;
 import com.jaldishop.backend.store.domain.repository.StoreRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,9 +25,19 @@ public class AdminDeleteStoreService {
     private final StoreMediaCleaner storeMediaCleaner;
     private final AdminAuditService auditService;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AdminDeleteStoreService(StoreRepository storeRepository, StoreMediaCleaner storeMediaCleaner) {
-        this(storeRepository, storeMediaCleaner, null, null);
+        this(storeRepository, storeMediaCleaner, null, null, null);
+    }
+
+    public AdminDeleteStoreService(
+            StoreRepository storeRepository,
+            StoreMediaCleaner storeMediaCleaner,
+            AdminAuditService auditService,
+            UserRepository userRepository
+    ) {
+        this(storeRepository, storeMediaCleaner, auditService, userRepository, null);
     }
 
     @Autowired
@@ -33,12 +45,14 @@ public class AdminDeleteStoreService {
             StoreRepository storeRepository,
             StoreMediaCleaner storeMediaCleaner,
             AdminAuditService auditService,
-            UserRepository userRepository
+            UserRepository userRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.storeRepository = storeRepository;
         this.storeMediaCleaner = storeMediaCleaner;
         this.auditService = auditService;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public void execute(UUID storeId, UUID adminId) {
@@ -79,6 +93,9 @@ public class AdminDeleteStoreService {
                     null,
                     "Tienda eliminada permanentemente: " + snapshotName + " (" + snapshotSlug + ")"
             );
+        }
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(MarketplaceRevalidationEvent.storesDirectoryUpdated());
         }
     }
 }

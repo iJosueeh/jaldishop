@@ -1,11 +1,16 @@
-@if (isOpen()) {
+@if (rendered()) {
   <div
-    class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[950] flex items-center justify-center p-4 font-sans"
+    class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[950] flex items-center justify-center p-4 font-sans modal-backdrop-enter"
+    [class.modal-backdrop-exit]="isClosing()"
     role="dialog"
     aria-modal="true"
     aria-labelledby="category-modal-title"
+    (click)="onBackdropClick($event)"
   >
-    <div class="bg-surface-container-lowest border border-outline-variant/40 rounded-3xl shadow-2xl w-full max-w-lg p-5 sm:p-6 flex flex-col gap-4 max-h-[85vh]">
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/40 rounded-3xl shadow-2xl w-full max-w-lg p-5 sm:p-6 flex flex-col gap-4 max-h-[85vh] modal-dialog-enter"
+      [class.modal-dialog-exit]="isClosing()"
+    >
       <div class="flex items-center justify-between border-b border-outline-variant/20 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
@@ -45,9 +50,44 @@
         </button>
       </div>
 
+      <!-- KPIs + Filtro rápido -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-[11px] font-semibold text-on-surface-variant">
+          <span>Total: <strong class="text-on-surface tabular-nums">{{ kpis().total }}</strong></span>
+          <span>Activas: <strong class="text-emerald-700 tabular-nums">{{ kpis().active }}</strong></span>
+          <span>Inactivas: <strong class="text-amber-700 tabular-nums">{{ kpis().inactive }}</strong></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
+            <ng-icon name="matSearchOutline" class="text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              [value]="searchInput()"
+              (input)="onSearchChange($any($event.target).value)"
+              placeholder="Filtrar categorías..."
+              aria-label="Buscar categorías"
+              class="w-full pl-8 pr-2.5 py-1.5 rounded-xl text-xs bg-surface-container-low border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary"
+            />
+          </div>
+          <select
+            [value]="statusFilter()"
+            (change)="statusFilter.set($any($event.target).value)"
+            aria-label="Filtrar categorías por estado"
+            class="px-2.5 py-1.5 rounded-xl text-xs bg-surface-container-low border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary"
+          >
+            <option value="ALL">Todas</option>
+            <option value="ACTIVE">Activas</option>
+            <option value="INACTIVE">Inactivas</option>
+          </select>
+        </div>
+        <p class="sr-only" aria-live="polite">
+          Mostrando {{ filteredCategories().length }} de {{ categories().length }} categorías.
+        </p>
+      </div>
+
       <!-- Listado -->
       <div class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1">
-        @for (cat of categories(); track cat.id) {
+        @for (cat of filteredCategories(); track cat.id) {
           <div class="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between gap-2">
             @if (editingId() === cat.id) {
               <div class="flex-1 flex items-center gap-2">

@@ -23,6 +23,18 @@ public interface SpringDataPromoCodeRepository extends JpaRepository<PromoCodeEn
     @Query("SELECT COUNT(p) > 0 FROM PromoCodeEntity p WHERE UPPER(p.code) = UPPER(:code) AND p.id <> :excludeId")
     boolean existsByCodeIgnoreCaseAndIdNot(@Param("code") String code, @Param("excludeId") UUID excludeId);
 
+    @Query("SELECT COUNT(p) > 0 FROM PromoCodeEntity p WHERE p.scope = com.jaldishop.backend.promo.domain.enums.PromoScope.GLOBAL AND UPPER(p.code) = UPPER(:code)")
+    boolean existsGlobalByCodeIgnoreCase(@Param("code") String code);
+
+    @Query("SELECT COUNT(p) > 0 FROM PromoCodeEntity p WHERE p.scope = com.jaldishop.backend.promo.domain.enums.PromoScope.GLOBAL AND UPPER(p.code) = UPPER(:code) AND p.id <> :excludeId")
+    boolean existsGlobalByCodeIgnoreCaseAndIdNot(@Param("code") String code, @Param("excludeId") UUID excludeId);
+
+    @Query("SELECT COUNT(p) > 0 FROM PromoCodeEntity p WHERE p.scope = com.jaldishop.backend.promo.domain.enums.PromoScope.STORE AND p.storeId = :storeId AND UPPER(p.code) = UPPER(:code)")
+    boolean existsByStoreIdAndCodeIgnoreCase(@Param("storeId") UUID storeId, @Param("code") String code);
+
+    @Query("SELECT COUNT(p) > 0 FROM PromoCodeEntity p WHERE p.scope = com.jaldishop.backend.promo.domain.enums.PromoScope.STORE AND p.storeId = :storeId AND UPPER(p.code) = UPPER(:code) AND p.id <> :excludeId")
+    boolean existsByStoreIdAndCodeIgnoreCaseAndIdNot(@Param("storeId") UUID storeId, @Param("code") String code, @Param("excludeId") UUID excludeId);
+
     List<PromoCodeEntity> findByScopeOrderByCreatedAtDesc(PromoScope scope);
 
     List<PromoCodeEntity> findByStoreIdOrderByCreatedAtDesc(UUID storeId);

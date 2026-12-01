@@ -20,6 +20,22 @@ public interface PromoCodeRepository {
 
     boolean existsByCodeIgnoreCase(String code);
 
+    default boolean existsGlobalByCodeIgnoreCase(String code) {
+        return existsByCodeIgnoreCase(code);
+    }
+
+    default boolean existsGlobalByCodeIgnoreCaseAndIdNot(String code, UUID excludeId) {
+        return existsByCodeIgnoreCaseAndIdNot(code, excludeId);
+    }
+
+    default boolean existsByStoreIdAndCodeIgnoreCase(UUID storeId, String code) {
+        return existsByCodeIgnoreCase(code);
+    }
+
+    default boolean existsByStoreIdAndCodeIgnoreCaseAndIdNot(UUID storeId, String code, UUID excludeId) {
+        return existsByCodeIgnoreCaseAndIdNot(code, excludeId);
+    }
+
     List<PromoCode> findByScopeOrderByCreatedAtDesc(PromoScope scope);
 
     List<PromoCode> findByStoreIdOrderByCreatedAtDesc(UUID storeId);

@@ -17,8 +17,15 @@ import java.util.UUID;
 public interface CategoryJpaRepository extends JpaRepository<CategoryEntity, UUID> {
     Optional<CategoryEntity> findByIdAndStoreId(UUID id, UUID storeId);
     List<CategoryEntity> findByStoreId(UUID storeId);
-    boolean existsByStoreIdAndNameIgnoreCase(UUID storeId, String name);
-    boolean existsByStoreIdAndNameIgnoreCaseAndIdNot(UUID storeId, String name, UUID id);
+
+    @Query("SELECT COUNT(c) > 0 FROM CategoryEntity c WHERE c.storeId = :storeId AND LOWER(TRIM(c.name)) = LOWER(TRIM(:name))")
+    boolean existsByStoreIdAndNameIgnoreCase(@Param("storeId") UUID storeId, @Param("name") String name);
+
+    @Query("SELECT COUNT(c) > 0 FROM CategoryEntity c WHERE c.storeId = :storeId AND LOWER(TRIM(c.name)) = LOWER(TRIM(:name)) AND c.id <> :id")
+    boolean existsByStoreIdAndNameIgnoreCaseAndIdNot(@Param("storeId") UUID storeId, @Param("name") String name, @Param("id") UUID id);
+
+    @Query(value = "SELECT category_id, COUNT(*) FROM products WHERE store_id = :storeId GROUP BY category_id", nativeQuery = true)
+    List<Object[]> countProductsByStoreGrouped(@Param("storeId") UUID storeId);
 
     @Modifying
     @Query(value = "SET LOCAL lock_timeout = '2s'", nativeQuery = true)

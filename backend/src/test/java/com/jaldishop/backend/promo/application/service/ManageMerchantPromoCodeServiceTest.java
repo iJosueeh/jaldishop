@@ -37,7 +37,8 @@ class ManageMerchantPromoCodeServiceTest {
     void forcesStoreScopeMerchantFundingAndBlocksBanner() {
         var service = new ManageMerchantPromoCodeService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
         UUID storeId = UUID.randomUUID();
-        when(repository.existsByCodeIgnoreCase("CAFE15")).thenReturn(false);
+        when(repository.existsByStoreIdAndCodeIgnoreCase(storeId, "CAFE15")).thenReturn(false);
+        when(repository.existsGlobalByCodeIgnoreCase("CAFE15")).thenReturn(false);
         when(repository.save(any(PromoCode.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PromoCodeCommand cmd = new PromoCodeCommand(

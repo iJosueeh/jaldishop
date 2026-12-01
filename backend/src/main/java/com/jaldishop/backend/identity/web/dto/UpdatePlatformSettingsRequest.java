@@ -21,6 +21,7 @@ public record UpdatePlatformSettingsRequest(
         @Size(max = 1000, message = "maintenanceNotice no puede exceder 1000 caracteres")
         String maintenanceNotice,
 
+        @NotNull(message = "marketplaceCommissionRate es requerido")
         @DecimalMin(value = "0.00", message = "marketplaceCommissionRate no puede ser menor a 0.00%")
         @DecimalMax(value = "100.00", message = "marketplaceCommissionRate no puede exceder 100.00%")
         @Digits(integer = 3, fraction = 2, message = "marketplaceCommissionRate debe tener máximo 3 enteros y 2 decimales")

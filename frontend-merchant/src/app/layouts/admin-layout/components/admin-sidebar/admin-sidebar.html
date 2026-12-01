@@ -147,6 +147,17 @@
               </span>
             }
           </a>
+
+          <!-- Rubros de Tiendas -->
+          <a
+            routerLink="/admin/store-categories"
+            routerLinkActive="bg-white/10 text-white font-bold border-l-3 border-primary"
+            (click)="closeSidebar.emit()"
+            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sidebar-muted hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <ng-icon name="matCategoryOutline" class="text-[18px]" />
+            <span>Rubros de Tiendas</span>
+          </a>
         }
       </div>
 
@@ -187,6 +198,17 @@
           >
             <ng-icon name="matSellOutline" class="text-[18px]" />
             <span>Promociones</span>
+          </a>
+
+          <!-- Políticas de Tarifas -->
+          <a
+            routerLink="/admin/fee-policies"
+            routerLinkActive="bg-white/10 text-white font-bold border-l-3 border-primary"
+            (click)="closeSidebar.emit()"
+            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sidebar-muted hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <ng-icon name="matPercentOutline" class="text-[18px]" />
+            <span>Políticas de Tarifas</span>
           </a>
         }
       </div>

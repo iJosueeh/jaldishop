@@ -41,6 +41,16 @@ public class MerchantPromoCodeController {
         return ResponseEntity.ok(service.listByStore(storeId));
     }
 
+    @GetMapping("/{promoId}")
+    public ResponseEntity<PromoCodeResponse> getById(
+            @PathVariable UUID storeId,
+            @PathVariable UUID promoId,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        storeContextService.validateStoreOwnership(storeId, principal);
+        return ResponseEntity.ok(service.getById(storeId, promoId));
+    }
+
     @PostMapping
     public ResponseEntity<PromoCodeResponse> create(
             @PathVariable UUID storeId,

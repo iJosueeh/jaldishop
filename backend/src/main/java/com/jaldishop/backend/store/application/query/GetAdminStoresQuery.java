@@ -4,5 +4,10 @@ import com.jaldishop.backend.store.domain.enums.StoreStatus;
 
 public record GetAdminStoresQuery(
         String query,
-        StoreStatus status
-) {}
+        StoreStatus status,
+        Integer limit
+) {
+    public GetAdminStoresQuery(String query, StoreStatus status) {
+        this(query, status, null);
+    }
+}

@@ -25,6 +25,9 @@ public class StoreCategoryEntity {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "display_order", nullable = false)
+    private int displayOrder;
+
     @Column(name = "status", nullable = false, length = 30)
     private String status;
 
@@ -38,10 +41,15 @@ public class StoreCategoryEntity {
     }
 
     public StoreCategoryEntity(UUID id, String name, String slug, String description, String status, Instant createdAt, Instant updatedAt) {
+        this(id, name, slug, description, 0, status, createdAt, updatedAt);
+    }
+
+    public StoreCategoryEntity(UUID id, String name, String slug, String description, int displayOrder, String status, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.name = name;
         this.slug = slug;
         this.description = description;
+        this.displayOrder = displayOrder;
         this.status = status;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -77,6 +85,14 @@ public class StoreCategoryEntity {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public int getDisplayOrder() {
+        return displayOrder;
+    }
+
+    public void setDisplayOrder(int displayOrder) {
+        this.displayOrder = displayOrder;
     }
 
     public String getStatus() {

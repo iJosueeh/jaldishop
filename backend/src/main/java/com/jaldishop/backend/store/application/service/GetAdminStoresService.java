@@ -22,6 +22,9 @@ public class GetAdminStoresService {
     }
 
     public List<Store> execute(GetAdminStoresQuery query) {
+        if (query.limit() != null) {
+            return storeRepository.findAllStores(query.query(), query.status(), query.limit());
+        }
         return storeRepository.findAllStores(query.query(), query.status());
     }
 

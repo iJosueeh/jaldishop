@@ -3,9 +3,10 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, Menu, Store, ShieldCheck } from 'lucide-react';
+import { Bell, LogOut, Menu, Store, ShieldCheck } from 'lucide-react';
 import { useUnreadNotificationsCount } from '../hooks/useCustomerNotifications';
 import { useCustomerProfile } from '../hooks/useCustomerProfile';
+import { useCustomerSession } from '../hooks/useCustomerSession';
 
 interface CustomerHeaderProps {
   isMobileOpen: boolean;
@@ -33,6 +34,7 @@ export function CustomerHeader({
   const pathname = usePathname() || '/mi-jaldishop';
   const { unreadCount } = useUnreadNotificationsCount(true);
   const { data: profile } = useCustomerProfile();
+  const { logout } = useCustomerSession();
 
   const currentSection =
     ROUTE_TITLES.find((item) =>
@@ -114,6 +116,16 @@ export function CustomerHeader({
         >
           {userInitial}
         </Link>
+
+        <button
+          type="button"
+          onClick={() => logout()}
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-retail-card border border-retail-border text-retail-ink-muted hover:text-rose-700 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-retail-primary"
+        >
+          <LogOut className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
     </header>
   );

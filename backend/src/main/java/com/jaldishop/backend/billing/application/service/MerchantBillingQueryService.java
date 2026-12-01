@@ -135,22 +135,45 @@ public class MerchantBillingQueryService {
 
     @Transactional
     public MerchantPayoutDestinationResponse saveOrUpdateDestination(UUID storeId, UpdatePayoutDestinationRequest req) {
+        validatePayoutDestinationByChannel(req);
         MerchantPayoutDestinationResponse existing = getPrimaryDestination(storeId);
         Instant now = Instant.now();
         Timestamp nowTs = Timestamp.from(now);
 
+        String normalizedCci = req.accountCci() != null && !req.accountCci().isBlank() ? req.accountCci().trim() : null;
         String encAccountNumber = (cryptoService != null && req.accountNumber() != null) ? cryptoService.encrypt(req.accountNumber()) : req.accountNumber();
-        String encCci = (cryptoService != null && req.accountCci() != null) ? cryptoService.encrypt(req.accountCci()) : req.accountCci();
+        String encCci = (cryptoService != null && normalizedCci != null) ? cryptoService.encrypt(normalizedCci) : normalizedCci;
         String encPhone = (cryptoService != null && req.phoneNumber() != null) ? cryptoService.encrypt(req.phoneNumber()) : req.phoneNumber();
         String encDocNumber = (cryptoService != null && req.accountHolderDocNumber() != null) ? cryptoService.encrypt(req.accountHolderDocNumber()) : req.accountHolderDocNumber();
-        String blindIndexCci = (cryptoService != null && req.accountCci() != null) ? cryptoService.blindIndex(req.accountCci()) : null;
+        String blindIndexCci = (cryptoService != null && normalizedCci != null) ? cryptoService.blindIndex(normalizedCci) : null;
+
+        if (blindIndexCci != null) {
+            Integer duplicates = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM merchant_payout_destinations WHERE account_cci_blind_index = ? AND store_id <> ?",
+                    Integer.class,
+                    blindIndexCci,
+                    storeId
+            );
+            if (duplicates != null && duplicates > 0) {
+                throw new com.jaldishop.backend.shared.exception.ConflictException(
+                        "PAYOUT_CCI_ALREADY_REGISTERED",
+                        "Este número de CCI ya se encuentra registrado en otra tienda."
+                );
+            }
+        }
 
         if (existing != null) {
+            boolean sensitiveChanged = !java.util.Objects.equals(existing.payoutChannel(), req.payoutChannel())
+                    || !java.util.Objects.equals(existing.accountCci(), normalizedCci)
+                    || !java.util.Objects.equals(existing.accountNumber(), req.accountNumber())
+                    || !java.util.Objects.equals(existing.phoneNumber(), req.phoneNumber());
+            boolean nextVerified = !sensitiveChanged && existing.isVerified();
+
             jdbcTemplate.update("""
                     UPDATE merchant_payout_destinations
                     SET payout_channel = ?, bank_name = ?, account_number = ?, account_cci = ?, 
                         phone_number = ?, account_holder_name = ?, account_holder_doc_type = ?, 
-                        account_holder_doc_number = ?, account_cci_blind_index = ?, updated_at = ?
+                        account_holder_doc_number = ?, account_cci_blind_index = ?, is_verified = ?, updated_at = ?
                     WHERE id = ?
                     """,
                     req.payoutChannel(),
@@ -162,6 +185,7 @@ public class MerchantBillingQueryService {
                     req.accountHolderDocType(),
                     encDocNumber,
                     blindIndexCci,
+                    nextVerified,
                     nowTs,
                     existing.id()
             );
@@ -171,13 +195,13 @@ public class MerchantBillingQueryService {
                     req.payoutChannel(),
                     req.bankName(),
                     req.accountNumber(),
-                    req.accountCci(),
+                    normalizedCci,
                     req.phoneNumber(),
                     req.accountHolderName(),
                     req.accountHolderDocType(),
                     req.accountHolderDocNumber(),
                     existing.isPrimary(),
-                    existing.isVerified(),
+                    nextVerified,
                     now
             );
         } else {
@@ -218,6 +242,30 @@ public class MerchantBillingQueryService {
                     false,
                     now
             );
+        }
+    }
+
+    private static void validatePayoutDestinationByChannel(UpdatePayoutDestinationRequest req) {
+        if ("BANK_TRANSFER_CCI".equals(req.payoutChannel())) {
+            if (req.bankName() == null || req.bankName().isBlank()) {
+                throw new com.jaldishop.backend.shared.exception.BusinessRuleException(
+                        "BANK_NAME_REQUIRED",
+                        "El nombre del banco es obligatorio para transferencias CCI."
+                );
+            }
+            if (req.accountCci() == null || req.accountCci().isBlank()) {
+                throw new com.jaldishop.backend.shared.exception.BusinessRuleException(
+                        "ACCOUNT_CCI_REQUIRED",
+                        "El número de CCI de 20 dígitos es obligatorio para transferencias bancarias."
+                );
+            }
+        } else if ("YAPE_PHONE".equals(req.payoutChannel()) || "PLIN_PHONE".equals(req.payoutChannel())) {
+            if (req.phoneNumber() == null || req.phoneNumber().isBlank()) {
+                throw new com.jaldishop.backend.shared.exception.BusinessRuleException(
+                        "PHONE_NUMBER_REQUIRED",
+                        "El número de celular es obligatorio para pagos vía Yape o Plin."
+                );
+            }
         }
     }
 
