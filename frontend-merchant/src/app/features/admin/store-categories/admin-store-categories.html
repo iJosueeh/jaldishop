@@ -1,0 +1,406 @@
+<div class="w-full flex flex-col gap-5 py-2">
+  <!-- Header Operativo -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
+        Rubros de Tiendas
+      </h1>
+      <p class="text-sm text-on-surface-variant mt-0.5">
+        Catálogo maestro de categorías comerciales visibles en el marketplace.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        (click)="load(true)"
+        [disabled]="service.isRefreshing() || service.isLoading()"
+        aria-label="Actualizar lista de rubros"
+        class="inline-flex items-center justify-center p-2.5 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50"
+      >
+        <ng-icon name="matRefreshOutline" class="text-[18px]" [class.animate-spin]="service.isRefreshing()" />
+      </button>
+
+      <button
+        type="button"
+        (click)="openCreateModal()"
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-hover transition-colors cursor-pointer"
+      >
+        <ng-icon name="matAddOutline" class="text-[18px]" />
+        <span>Nuevo rubro</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  @if (!service.initialLoading() && service.categories().length > 0) {
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Total</span>
+        <p class="text-lg font-black text-on-surface tabular-nums mt-0.5">{{ kpis().total }}</p>
+      </div>
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Activos</span>
+        <p class="text-lg font-black text-emerald-700 tabular-nums mt-0.5">{{ kpis().active }}</p>
+      </div>
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Inactivos</span>
+        <p class="text-lg font-black text-on-surface-variant tabular-nums mt-0.5">{{ kpis().inactive }}</p>
+      </div>
+      <div class="rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-primary">Con tiendas</span>
+        <p class="text-lg font-black text-primary tabular-nums mt-0.5">{{ kpis().assigned }}</p>
+      </div>
+    </div>
+  }
+
+  <!-- Toolbar de Búsqueda y Filtros -->
+  <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+    <div class="relative flex-1">
+      <ng-icon
+        name="matSearchOutline"
+        class="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+      />
+      <input
+        type="search"
+        [value]="searchInput()"
+        (input)="onSearchChange($any($event.target).value)"
+        placeholder="Buscar rubro por nombre, slug o descripción..."
+        aria-label="Buscar rubros de tiendas"
+        class="w-full pl-9 pr-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
+      />
+    </div>
+
+    <div class="flex items-center gap-2">
+      <select
+        [value]="statusFilter()"
+        (change)="setStatusFilter($any($event.target).value)"
+        aria-label="Filtrar por estado"
+        class="px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+      >
+        <option value="ALL">Todos los estados</option>
+        <option value="ACTIVE">Activos</option>
+        <option value="INACTIVE">Inactivos</option>
+      </select>
+
+      @if (hasActiveFilters()) {
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="px-3 py-2 rounded-xl border border-outline-variant text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+        >
+          Limpiar
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Anuncio accesible de resultados -->
+  <p class="sr-only" aria-live="polite">
+    Mostrando {{ filteredCategories().length }} de {{ service.categories().length }} rubros.
+  </p>
+
+  @if (service.error()) {
+    <div
+      role="alert"
+      class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-3"
+    >
+      <span>{{ service.error() }}</span>
+      <button
+        type="button"
+        (click)="load(true)"
+        class="text-xs font-semibold underline cursor-pointer shrink-0"
+      >
+        Reintentar
+      </button>
+    </div>
+  }
+
+  <div class="rounded-2xl border border-outline-variant bg-surface-container-lowest overflow-hidden">
+    @if (service.initialLoading()) {
+      <app-skeleton-table [rows]="5" [showAvatar]="false" label="Cargando rubros de tiendas..." />
+    } @else if (service.categories().length === 0) {
+      <div class="p-10 text-center flex flex-col items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant">
+          <ng-icon name="matCategoryOutline" class="text-[22px]" />
+        </div>
+        <div>
+          <h2 class="text-sm font-semibold text-on-surface">Aún no hay rubros configurados</h2>
+          <p class="text-xs text-on-surface-variant mt-1">
+            Crea el primer rubro comercial para clasificar las tiendas del marketplace.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          class="px-4 py-2 rounded-xl border border-outline text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+        >
+          Crear primer rubro
+        </button>
+      </div>
+    } @else if (filteredCategories().length === 0) {
+      <div class="p-10 text-center flex flex-col items-center gap-3">
+        <p class="text-sm font-semibold text-on-surface">Sin resultados para los filtros aplicados</p>
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="px-4 py-2 rounded-xl border border-outline text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+        >
+          Limpiar filtros
+        </button>
+      </div>
+    } @else {
+      <!-- Vista Móvil (< md): Cards -->
+      <ul class="divide-y divide-outline-variant md:hidden">
+        @for (cat of filteredCategories(); track cat.id) {
+          @let busy = service.mutatingIds().has(cat.id) || service.deletingIds().has(cat.id);
+          <li class="p-4 flex flex-col gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-semibold text-sm text-on-surface truncate">{{ cat.name }}</p>
+                <p class="font-mono text-xs text-on-surface-variant truncate">{{ cat.slug }}</p>
+              </div>
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border shrink-0"
+                [class]="cat.status === 'ACTIVE'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-stone-100 text-stone-600 border-stone-200'"
+              >
+                {{ cat.status === 'ACTIVE' ? 'Activo' : 'Inactivo' }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <span class="text-on-surface-variant block">Orden</span>
+                <span class="font-semibold tabular-nums text-on-surface">{{ cat.displayOrder }}</span>
+              </div>
+              <div>
+                <span class="text-on-surface-variant block">Tiendas asignadas</span>
+                <span class="font-semibold tabular-nums text-on-surface">{{ cat.assignedStoresCount }}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                (click)="openEditModal(cat)"
+                [disabled]="busy"
+                class="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                (click)="toggleStatus(cat)"
+                [disabled]="busy"
+                class="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
+              >
+                {{ cat.status === 'ACTIVE' ? 'Desactivar' : 'Activar' }}
+              </button>
+              <button
+                type="button"
+                (click)="openDeleteModal(cat)"
+                [disabled]="busy"
+                class="px-3 py-1.5 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+              >
+                Eliminar
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <!-- Vista Desktop (>= md): Tabla -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-outline-variant bg-surface-container/60 text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+              <th class="px-4 py-3">Orden</th>
+              <th class="px-4 py-3">Nombre</th>
+              <th class="px-4 py-3">Slug</th>
+              <th class="px-4 py-3">Tiendas</th>
+              <th class="px-4 py-3">Estado</th>
+              <th class="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant text-sm">
+            @for (cat of filteredCategories(); track cat.id) {
+              @let busy = service.mutatingIds().has(cat.id) || service.deletingIds().has(cat.id);
+              <tr class="hover:bg-surface-container/30 transition-colors">
+                <td class="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
+                  {{ cat.displayOrder }}
+                </td>
+                <td class="px-4 py-3">
+                  <div class="font-semibold text-on-surface">{{ cat.name }}</div>
+                  @if (cat.description) {
+                    <div class="text-xs text-on-surface-variant line-clamp-1">{{ cat.description }}</div>
+                  }
+                </td>
+                <td class="px-4 py-3 font-mono text-xs text-on-surface-variant">{{ cat.slug }}</td>
+                <td class="px-4 py-3 font-semibold tabular-nums text-on-surface">{{ cat.assignedStoresCount }}</td>
+                <td class="px-4 py-3">
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                    [class]="cat.status === 'ACTIVE'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-stone-100 text-stone-600 border-stone-200'"
+                  >
+                    {{ cat.status === 'ACTIVE' ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      (click)="openEditModal(cat)"
+                      [disabled]="busy"
+                      [attr.aria-label]="'Editar ' + cat.name"
+                      class="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                    >
+                      <ng-icon name="matEditOutline" class="text-[18px]" />
+                    </button>
+                    <button
+                      type="button"
+                      (click)="toggleStatus(cat)"
+                      [disabled]="busy"
+                      [attr.aria-label]="(cat.status === 'ACTIVE' ? 'Desactivar ' : 'Activar ') + cat.name"
+                      class="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                    >
+                      <ng-icon
+                        [name]="cat.status === 'ACTIVE' ? 'matPauseCircleOutline' : 'matPlayCircleOutline'"
+                        class="text-[18px]"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      (click)="openDeleteModal(cat)"
+                      [disabled]="busy"
+                      [attr.aria-label]="'Eliminar ' + cat.name"
+                      class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ng-icon name="matDeleteOutline" class="text-[18px]" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Modal Crear / Editar Rubro -->
+@if (showFormModal()) {
+  <div
+    class="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 modal-backdrop-enter"
+    [class.modal-backdrop-exit]="isClosingForm()"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="store-category-modal-title"
+    (click)="onFormBackdropClick($event)"
+  >
+    <div
+      class="w-full max-w-md rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-xl flex flex-col gap-4 modal-dialog-enter"
+      [class.modal-dialog-exit]="isClosingForm()"
+    >
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="store-category-modal-title" class="text-lg font-bold text-on-surface">
+          {{ editingCategory() ? 'Editar rubro' : 'Nuevo rubro' }}
+        </h2>
+        <button
+          type="button"
+          (click)="closeFormModal()"
+          aria-label="Cerrar modal"
+          class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container cursor-pointer"
+        >
+          <ng-icon name="matCloseOutline" class="text-[18px]" />
+        </button>
+      </div>
+
+      @if (formError()) {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          {{ formError() }}
+        </div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submitForm()" class="flex flex-col gap-3.5">
+        <div>
+          <label for="cat-name" class="block text-xs font-semibold text-on-surface mb-1">Nombre *</label>
+          <input
+            id="cat-name"
+            type="text"
+            formControlName="name"
+            (input)="onNameInput($any($event.target).value)"
+            class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+
+        <div>
+          <label for="cat-slug" class="block text-xs font-semibold text-on-surface mb-1">Slug URL *</label>
+          <input
+            id="cat-slug"
+            type="text"
+            formControlName="slug"
+            class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-mono text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+
+        <div>
+          <label for="cat-order" class="block text-xs font-semibold text-on-surface mb-1">Orden de visualización</label>
+          <input
+            id="cat-order"
+            type="number"
+            min="0"
+            formControlName="displayOrder"
+            class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+
+        <div>
+          <label for="cat-desc" class="block text-xs font-semibold text-on-surface mb-1">Descripción</label>
+          <textarea
+            id="cat-desc"
+            rows="3"
+            formControlName="description"
+            class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+          ></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            (click)="closeFormModal()"
+            [disabled]="isSaving()"
+            class="px-4 py-2 rounded-xl border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="isSaving()"
+            class="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+          >
+            {{ isSaving() ? 'Guardando...' : 'Guardar rubro' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modal de Borrado Seguro con Fallback 409 -->
+<app-destructive-action-modal
+  [isOpen]="!!deleteTarget()"
+  title="Eliminar rubro de tienda"
+  [message]="'¿Seguro que deseas eliminar permanentemente el rubro ' + (deleteTarget()?.name ?? '') + '?'"
+  [isLoading]="!!deleteTarget() && service.deletingIds().has(deleteTarget()!.id)"
+  [errorStatus]="deleteErrorStatus()"
+  [errorMessage]="deleteErrorMessage()"
+  [conflictMetadata]="deleteConflictMetadata()"
+  (confirm)="confirmDelete()"
+  (fallback)="deactivateFromConflict()"
+  (cancel)="closeDeleteModal()"
+/>

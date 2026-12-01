@@ -467,6 +467,15 @@ export class AdminService {
     return req$;
   }
 
+  searchStores(query: string, limit = 20): Observable<AdminStoreSummary[]> {
+    let params = new HttpParams().set('limit', String(limit));
+    const trimmed = query.trim();
+    if (trimmed) {
+      params = params.set('query', trimmed);
+    }
+    return this.http.get<AdminStoreSummary[]>(`${environment.apiUrl}/admin/stores`, { params });
+  }
+
   private fetchStoresSilently(): void {
     const seq = ++this.storesSeq;
     this.isRefreshingStores.set(true);

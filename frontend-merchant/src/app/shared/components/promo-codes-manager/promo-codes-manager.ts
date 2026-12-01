@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostL
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matAddOutline,
@@ -12,6 +14,7 @@ import {
   matCloseOutline,
   matSellOutline,
   matCampaignOutline,
+  matSearchOutline,
 } from '@ng-icons/material-symbols/outline';
 import { PromoCodeService } from '../../../core/services/promo-code.service';
 import {
@@ -38,6 +41,7 @@ import { SkeletonTableComponent } from '../skeleton-loader';
       matCloseOutline,
       matSellOutline,
       matCampaignOutline,
+      matSearchOutline,
     }),
   ],
   templateUrl: './promo-codes-manager.html',
@@ -58,11 +62,33 @@ export class PromoCodesManager {
       ? this.promoService.initialLoadingGlobal()
       : this.promoService.initialLoadingStore(),
   );
+  readonly searchInput = signal<string>('');
+  readonly debouncedQuery = signal<string>('');
+  readonly statusFilter = signal<'ALL' | PromoStatus>('ALL');
+  private readonly search$ = new Subject<string>();
+
+  readonly filteredPromos = computed<PromoCode[]>(() => {
+    const q = this.debouncedQuery().trim().toLowerCase();
+    const st = this.statusFilter();
+    return this.promos().filter((p) => {
+      if (st !== 'ALL' && resolvePromoStatus(p) !== st) return false;
+      if (!q) return true;
+      return (
+        p.code.toLowerCase().includes(q) ||
+        (p.bannerText ?? '').toLowerCase().includes(q)
+      );
+    });
+  });
+
+  readonly hasActiveFilters = computed(
+    () => this.debouncedQuery().trim().length > 0 || this.statusFilter() !== 'ALL',
+  );
+
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(10);
   readonly pagedPromos = computed<PromoCode[]>(() => {
     const start = (this.currentPage() - 1) * this.pageSize();
-    return this.promos().slice(start, start + this.pageSize());
+    return this.filteredPromos().slice(start, start + this.pageSize());
   });
   readonly kpis = computed(() => {
     const list = this.promos();
@@ -116,6 +142,13 @@ export class PromoCodesManager {
   );
 
   constructor() {
+    this.search$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        this.debouncedQuery.set(value);
+        this.currentPage.set(1);
+      });
+
     this.destroyRef.onDestroy(() => {
       if (this.modalCloseTimeoutId) {
         clearTimeout(this.modalCloseTimeoutId);
@@ -131,11 +164,28 @@ export class PromoCodesManager {
     });
 
     effect(() => {
-      const maxPage = Math.max(1, Math.ceil(this.promos().length / this.pageSize()));
+      const maxPage = Math.max(1, Math.ceil(this.filteredPromos().length / this.pageSize()));
       if (this.currentPage() > maxPage) {
         this.currentPage.set(maxPage);
       }
     });
+  }
+
+  onSearchChange(value: string): void {
+    this.searchInput.set(value);
+    this.search$.next(value);
+  }
+
+  setStatusFilter(status: 'ALL' | PromoStatus): void {
+    this.statusFilter.set(status);
+    this.currentPage.set(1);
+  }
+
+  clearFilters(): void {
+    this.searchInput.set('');
+    this.debouncedQuery.set('');
+    this.statusFilter.set('ALL');
+    this.currentPage.set(1);
   }
 
   loadPromos(forceRefresh = true): void {

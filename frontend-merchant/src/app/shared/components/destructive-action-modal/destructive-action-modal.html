@@ -1,12 +1,16 @@
-@if (isOpen()) {
+@if (rendered()) {
   <div
-    class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[1000] flex items-center justify-center p-4 font-sans"
+    class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[1000] flex items-center justify-center p-4 font-sans modal-backdrop-enter"
+    [class.modal-backdrop-exit]="isClosing()"
     role="dialog"
     aria-modal="true"
     aria-labelledby="destructive-modal-title"
     (click)="onBackdropClick($event)"
   >
-    <div class="bg-surface-container-lowest border border-outline-variant/40 rounded-3xl shadow-2xl w-full max-w-md p-5 sm:p-6 flex flex-col gap-4 relative">
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/40 rounded-3xl shadow-2xl w-full max-w-md p-5 sm:p-6 flex flex-col gap-4 relative modal-dialog-enter"
+      [class.modal-dialog-exit]="isClosing()"
+    >
       <button
         type="button"
         [disabled]="isLoading()"

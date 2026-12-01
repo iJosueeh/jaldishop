@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, HostListener, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, HostListener, input, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   matCloseOutline,
@@ -42,6 +42,31 @@ export class DestructiveActionModal {
   readonly confirm = output<void>();
   readonly fallback = output<void>();
   readonly cancel = output<void>();
+
+  readonly rendered = signal<boolean>(false);
+  readonly isClosing = signal<boolean>(false);
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    effect(() => {
+      const open = this.isOpen();
+      if (open) {
+        if (this.closeTimer) {
+          clearTimeout(this.closeTimer);
+          this.closeTimer = null;
+        }
+        this.isClosing.set(false);
+        this.rendered.set(true);
+      } else if (this.rendered()) {
+        this.isClosing.set(true);
+        this.closeTimer = setTimeout(() => {
+          this.rendered.set(false);
+          this.isClosing.set(false);
+          this.closeTimer = null;
+        }, 180);
+      }
+    });
+  }
 
   readonly isConflict = computed(() => this.errorStatus() === 409 && !!this.errorMessage());
   readonly isForbidden = computed(() => this.errorStatus() === 403 && !!this.errorMessage());

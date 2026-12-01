@@ -1,0 +1,725 @@
+<div class="w-full flex flex-col gap-5 py-2">
+  <!-- Header Operativo -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
+        Políticas de Tarifas y Comisiones
+      </h1>
+      <p class="text-sm text-on-surface-variant mt-0.5">
+        Fuente única de verdad auditable para comisiones globales y acuerdos por tienda.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        (click)="load(true)"
+        [disabled]="service.isRefreshing() || service.isLoading()"
+        aria-label="Actualizar políticas de tarifas"
+        class="inline-flex items-center justify-center p-2.5 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-50"
+      >
+        <ng-icon name="matRefreshOutline" class="text-[18px]" [class.animate-spin]="service.isRefreshing()" />
+      </button>
+
+      <button
+        type="button"
+        (click)="openCreateModal()"
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-hover transition-colors cursor-pointer"
+      >
+        <ng-icon name="matAddOutline" class="text-[18px]" />
+        <span>Nueva política</span>
+      </button>
+    </div>
+  </div>
+
+  @if (primaryAdminRequiredError()) {
+    <div
+      role="alert"
+      class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5"
+    >
+      <ng-icon name="matLockOutline" class="text-[18px] shrink-0" />
+      <span>
+        Tu cuenta está en modo solo lectura para tarifas. Solo un <strong>PRIMARY_ADMIN</strong> puede crear, editar, activar o eliminar políticas.
+      </span>
+    </div>
+  }
+
+  <!-- KPIs interactivos -->
+  @if (!service.initialLoading() && service.policies().length > 0) {
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <button
+        type="button"
+        (click)="clearFilters()"
+        [attr.aria-pressed]="!hasActiveFilters()"
+        class="text-left rounded-xl border bg-surface-container-lowest px-4 py-3 transition-all cursor-pointer hover:bg-surface-container/40"
+        [class]="!hasActiveFilters() ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'"
+      >
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Total</span>
+        <p class="text-lg font-black text-on-surface tabular-nums mt-0.5">{{ kpis().total }}</p>
+      </button>
+
+      <button
+        type="button"
+        (click)="toggleKpiActive()"
+        [attr.aria-pressed]="statusFilter() === 'ACTIVE'"
+        class="text-left rounded-xl border bg-surface-container-lowest px-4 py-3 transition-all cursor-pointer hover:bg-surface-container/40"
+        [class]="statusFilter() === 'ACTIVE' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-outline-variant'"
+      >
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Activas</span>
+        <p class="text-lg font-black text-emerald-700 tabular-nums mt-0.5">{{ kpis().active }}</p>
+      </button>
+
+      <button
+        type="button"
+        (click)="toggleKpiScope('GLOBAL')"
+        [attr.aria-pressed]="scopeFilter() === 'GLOBAL'"
+        class="text-left rounded-xl border bg-surface-container-lowest px-4 py-3 transition-all cursor-pointer hover:bg-surface-container/40"
+        [class]="scopeFilter() === 'GLOBAL' ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'"
+      >
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">Globales</span>
+        <p class="text-lg font-black text-on-surface tabular-nums mt-0.5">{{ kpis().global }}</p>
+      </button>
+
+      <button
+        type="button"
+        (click)="toggleKpiScope('STORE')"
+        [attr.aria-pressed]="scopeFilter() === 'STORE'"
+        class="text-left rounded-xl border bg-surface-container-lowest px-4 py-3 transition-all cursor-pointer hover:bg-surface-container/40"
+        [class]="scopeFilter() === 'STORE' ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'"
+      >
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-primary">Por tienda</span>
+        <p class="text-lg font-black text-primary tabular-nums mt-0.5">{{ kpis().storeSpecific }}</p>
+      </button>
+    </div>
+  }
+
+  <!-- Toolbar -->
+  <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+    <div class="relative flex-1">
+      <ng-icon
+        name="matSearchOutline"
+        class="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+      />
+      <input
+        type="search"
+        [value]="searchInput()"
+        (input)="onSearchChange($any($event.target).value)"
+        placeholder="Buscar por código, nombre o tienda..."
+        aria-label="Buscar políticas de tarifas"
+        class="w-full pl-9 pr-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
+      />
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <select
+        [value]="scopeFilter()"
+        (change)="setScopeFilter($any($event.target).value)"
+        aria-label="Filtrar por alcance"
+        class="px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+      >
+        <option value="ALL">Todos los alcances</option>
+        <option value="GLOBAL">Globales</option>
+        <option value="STORE">Por tienda</option>
+      </select>
+
+      <select
+        [value]="statusFilter()"
+        (change)="setStatusFilter($any($event.target).value)"
+        aria-label="Filtrar por estado"
+        class="px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+      >
+        <option value="ALL">Todos los estados</option>
+        <option value="ACTIVE">Activas</option>
+        <option value="INACTIVE">Inactivas</option>
+      </select>
+
+      @if (hasActiveFilters()) {
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="px-3 py-2 rounded-xl border border-outline-variant text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+        >
+          Limpiar
+        </button>
+      }
+    </div>
+  </div>
+
+  <p class="sr-only" aria-live="polite">
+    Mostrando {{ filteredPolicies().length }} de {{ service.policies().length }} políticas.
+  </p>
+
+  @if (service.error()) {
+    <div
+      role="alert"
+      class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-3"
+    >
+      <span>{{ service.error() }}</span>
+      <button type="button" (click)="load(true)" class="text-xs font-semibold underline cursor-pointer shrink-0">
+        Reintentar
+      </button>
+    </div>
+  }
+
+  <div class="rounded-2xl border border-outline-variant bg-surface-container-lowest overflow-hidden">
+    @if (service.initialLoading()) {
+      <app-skeleton-table [rows]="4" [showAvatar]="false" label="Cargando políticas de tarifas..." />
+    } @else if (service.policies().length === 0) {
+      <div class="p-10 text-center flex flex-col items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant">
+          <ng-icon name="matPercentOutline" class="text-[22px]" />
+        </div>
+        <div>
+          <h2 class="text-sm font-semibold text-on-surface">No hay políticas registradas</h2>
+          <p class="text-xs text-on-surface-variant mt-1">
+            Crea una política global o específica por tienda para controlar comisiones e IGV.
+          </p>
+        </div>
+      </div>
+    } @else if (filteredPolicies().length === 0) {
+      <div class="p-10 text-center flex flex-col items-center gap-3">
+        <p class="text-sm font-semibold text-on-surface">Sin coincidencias para los filtros actuales</p>
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="px-4 py-2 rounded-xl border border-outline text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+        >
+          Limpiar filtros
+        </button>
+      </div>
+    } @else {
+      <!-- Vista Móvil (< md): Cards -->
+      <ul class="divide-y divide-outline-variant md:hidden">
+        @for (p of filteredPolicies(); track p.id) {
+          @let busy = service.mutatingIds().has(p.id) || service.deletingIds().has(p.id);
+          @let vState = getValidityState(p);
+          @let isBase = isDefaultPolicy(p);
+          <li class="p-4 flex flex-col gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="font-mono text-xs font-bold text-on-surface">{{ p.id }}</span>
+                <p class="text-sm font-semibold text-on-surface truncate">{{ p.name }}</p>
+                <p class="text-xs text-on-surface-variant">
+                  {{ p.storeId ? ('Tienda: ' + (p.storeName || p.storeId)) : 'Alcance Global' }} · {{ formatWindow(p) }}
+                </p>
+              </div>
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border shrink-0"
+                [class]="validityClass(vState)"
+              >
+                {{ validityLabel(vState) }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <span class="text-on-surface-variant block">Digital</span>
+                <span class="font-semibold tabular-nums">{{ formatPct(p.merchantTakeRatePct) }}</span>
+              </div>
+              <div>
+                <span class="text-on-surface-variant block">Efectivo</span>
+                <span class="font-semibold tabular-nums">{{ formatPct(p.merchantCashTakeRatePct) }}</span>
+              </div>
+              <div>
+                <span class="text-on-surface-variant block">Fee Fijo</span>
+                <span class="font-semibold tabular-nums">S/ {{ p.customerServiceFeeFixed.toFixed(2) }}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                (click)="openEditModal(p)"
+                [disabled]="busy"
+                class="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
+              >
+                Editar
+              </button>
+              @if (!isBase) {
+                <button
+                  type="button"
+                  (click)="toggleStatus(p)"
+                  [disabled]="busy"
+                  class="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-50 cursor-pointer"
+                >
+                  {{ p.isActive ? 'Desactivar' : 'Activar' }}
+                </button>
+                <button
+                  type="button"
+                  (click)="openDeleteModal(p)"
+                  [disabled]="busy"
+                  class="px-3 py-1.5 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                >
+                  Eliminar
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+
+      <!-- Vista Desktop (>= md): Tabla -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-outline-variant bg-surface-container/60 text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+              <th class="px-4 py-3">Política</th>
+              <th class="px-4 py-3">Alcance y vigencia</th>
+              <th class="px-4 py-3">Digital / Efectivo</th>
+              <th class="px-4 py-3">Service Fee / Exonera</th>
+              <th class="px-4 py-3">IGV</th>
+              <th class="px-4 py-3">Estado</th>
+              <th class="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant text-sm">
+            @for (p of filteredPolicies(); track p.id) {
+              @let busy = service.mutatingIds().has(p.id) || service.deletingIds().has(p.id);
+              @let vState = getValidityState(p);
+              @let isBase = isDefaultPolicy(p);
+              <tr class="hover:bg-surface-container/30 transition-colors">
+                <td class="px-4 py-3">
+                  <div class="font-mono text-xs font-bold text-on-surface">{{ p.id }}</div>
+                  <div class="text-xs text-on-surface-variant">{{ p.name }}</div>
+                </td>
+                <td class="px-4 py-3 text-xs">
+                  @if (p.storeId) {
+                    <span class="px-2 py-0.5 rounded-md bg-primary-fixed text-on-primary-fixed font-semibold">
+                      {{ p.storeName || p.storeId }}
+                    </span>
+                  } @else {
+                    <span class="px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant font-semibold">
+                      Global
+                    </span>
+                  }
+                  <div class="text-[11px] text-on-surface-variant mt-1">{{ formatWindow(p) }}</div>
+                </td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums text-on-surface">
+                  {{ formatPct(p.merchantTakeRatePct) }} / {{ formatPct(p.merchantCashTakeRatePct) }}
+                </td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums text-on-surface">
+                  S/ {{ p.customerServiceFeeFixed.toFixed(2) }} (≥ S/ {{ p.customerServiceFeeThresholdWaive.toFixed(2) }})
+                </td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
+                  {{ formatPct(p.igvRate) }}
+                </td>
+                <td class="px-4 py-3">
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                    [class]="validityClass(vState)"
+                  >
+                    {{ validityLabel(vState) }}
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      (click)="openEditModal(p)"
+                      [disabled]="busy"
+                      [attr.aria-label]="'Editar ' + p.id"
+                      class="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                    >
+                      <ng-icon name="matEditOutline" class="text-[18px]" />
+                    </button>
+                    @if (isBase) {
+                      <span
+                        class="p-2 text-on-surface-variant/60"
+                        title="Política base obligatoria del sistema"
+                        aria-label="Política base protegida"
+                      >
+                        <ng-icon name="matLockOutline" class="text-[18px]" />
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        (click)="toggleStatus(p)"
+                        [disabled]="busy"
+                        [attr.aria-label]="(p.isActive ? 'Desactivar ' : 'Activar ') + p.id"
+                        class="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-40 cursor-pointer"
+                      >
+                        <ng-icon
+                          [name]="p.isActive ? 'matPauseCircleOutline' : 'matPlayCircleOutline'"
+                          class="text-[18px]"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        (click)="openDeleteModal(p)"
+                        [disabled]="busy"
+                        [attr.aria-label]="'Eliminar ' + p.id"
+                        class="p-2 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        <ng-icon name="matDeleteOutline" class="text-[18px]" />
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Drawer Lateral Crear / Editar Política -->
+@if (showFormModal()) {
+  <div
+    class="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex justify-end modal-backdrop-enter"
+    [class.modal-backdrop-exit]="isClosingForm()"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fee-policy-modal-title"
+    (click)="onFormBackdropClick($event)"
+  >
+    <div
+      class="w-full max-w-xl bg-surface-container-lowest border-l border-outline-variant h-full overflow-y-auto p-6 shadow-2xl flex flex-col gap-5 animate-slide-in-right"
+      [class.drawer-panel-exit]="isClosingForm()"
+    >
+      <div class="flex items-center justify-between gap-3 pb-3 border-b border-outline-variant">
+        <div>
+          <h2 id="fee-policy-modal-title" class="text-lg font-bold text-on-surface">
+            {{ editingPolicy() ? 'Editar política de tarifas' : 'Nueva política de tarifas' }}
+          </h2>
+          <p class="text-xs text-on-surface-variant mt-0.5">
+            Configura porcentajes reales (0–100%) y valida el impacto financiero antes de guardar.
+          </p>
+        </div>
+        <button
+          #drawerCloseBtn
+          type="button"
+          (click)="closeFormModal()"
+          aria-label="Cerrar panel"
+          class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40"
+        >
+          <ng-icon name="matCloseOutline" class="text-[18px]" />
+        </button>
+      </div>
+
+      @if (formError()) {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          {{ formError() }}
+        </div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submitForm()" class="flex flex-col gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="fp-id" class="block text-xs font-semibold text-on-surface mb-1">Código *</label>
+            <input
+              id="fp-id"
+              type="text"
+              formControlName="id"
+              placeholder="EJ_PROMO_2026"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm font-mono uppercase text-on-surface disabled:bg-surface-container focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            @if (form.controls.id.touched && form.controls.id.invalid) {
+              <p class="text-[11px] text-rose-700 mt-1">Usa 3–50 caracteres: mayúsculas, números o guion bajo.</p>
+            }
+          </div>
+          <div class="relative">
+            <label for="fp-store" class="block text-xs font-semibold text-on-surface mb-1">Alcance (Tienda)</label>
+            <div class="relative">
+              <input
+                id="fp-store"
+                type="text"
+                role="combobox"
+                autocomplete="off"
+                [attr.aria-expanded]="storeComboboxOpen()"
+                aria-controls="fp-store-listbox"
+                [attr.aria-activedescendant]="storeActiveIndex() >= 0 ? 'fp-store-opt-' + storeActiveIndex() : null"
+                [value]="storeSearchQuery()"
+                (focus)="openStoreCombobox()"
+                (input)="onStoreSearchInput($any($event.target).value)"
+                (keydown)="onStoreComboboxKeydown($event)"
+                placeholder="Global (buscar tienda...)"
+                class="w-full pl-3 pr-8 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              @if (form.controls.storeId.value || storeSearchQuery()) {
+                <button
+                  type="button"
+                  (click)="selectGlobalStore()"
+                  aria-label="Restablecer a alcance Global"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer"
+                >
+                  <ng-icon name="matCloseOutline" class="text-[14px]" />
+                </button>
+              }
+            </div>
+            <p class="text-[11px] text-on-surface-variant mt-1">
+              {{ selectedStoreLabel() ? ('Tienda: ' + selectedStoreLabel()) : 'Alcance: Global (toda la plataforma)' }}
+            </p>
+
+            @if (storeComboboxOpen()) {
+              <ul
+                id="fp-store-listbox"
+                role="listbox"
+                aria-label="Seleccionar alcance de tienda"
+                class="absolute left-0 right-0 top-[66px] z-20 max-h-56 overflow-y-auto rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg py-1 text-xs"
+              >
+                <li
+                  id="fp-store-opt-0"
+                  role="option"
+                  [attr.aria-selected]="!form.controls.storeId.value"
+                  (mousedown)="$event.preventDefault(); selectGlobalStore()"
+                  class="px-3 py-2 cursor-pointer flex items-center justify-between transition-colors"
+                  [class]="storeActiveIndex() === 0 ? 'bg-primary/10 text-primary font-semibold' : 'text-on-surface hover:bg-surface-container'"
+                >
+                  <span>Global (toda la plataforma)</span>
+                  @if (!form.controls.storeId.value) {
+                    <span class="text-[10px] font-bold uppercase text-primary">Actual</span>
+                  }
+                </li>
+
+                @if (storeSearchLoading()) {
+                  <li class="px-3 py-2 text-on-surface-variant">Buscando tiendas...</li>
+                } @else if (storeResults().length === 0) {
+                  <li class="px-3 py-2 text-on-surface-variant">Sin tiendas coincidentes</li>
+                } @else {
+                  @for (st of storeResults(); track st.id; let i = $index) {
+                    <li
+                      [id]="'fp-store-opt-' + (i + 1)"
+                      role="option"
+                      [attr.aria-selected]="form.controls.storeId.value === st.id"
+                      (mousedown)="$event.preventDefault(); selectStore(st)"
+                      class="px-3 py-2 cursor-pointer flex items-center justify-between gap-2 transition-colors"
+                      [class]="storeActiveIndex() === i + 1 ? 'bg-primary/10 text-primary font-semibold' : 'text-on-surface hover:bg-surface-container'"
+                    >
+                      <span class="truncate font-medium">{{ st.name }}</span>
+                      <span class="font-mono text-[10px] text-on-surface-variant shrink-0">{{ st.slug }}</span>
+                    </li>
+                  }
+                }
+              </ul>
+            }
+          </div>
+        </div>
+
+        <div>
+          <label for="fp-name" class="block text-xs font-semibold text-on-surface mb-1">Nombre descriptivo *</label>
+          <input
+            id="fp-name"
+            type="text"
+            formControlName="name"
+            class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          @if (form.controls.name.touched && form.controls.name.invalid) {
+            <p class="text-[11px] text-rose-700 mt-1">Ingresa entre 3 y 120 caracteres.</p>
+          }
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="fp-take" class="block text-xs font-semibold text-on-surface mb-1">Comisión pago digital (%)</label>
+            <input
+              id="fp-take"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              aria-describedby="fp-take-help"
+              formControlName="merchantTakeRatePct"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p id="fp-take-help" class="text-[11px] text-on-surface-variant mt-1">
+              Porcentaje retenido al comercio por pagos con tarjeta o billetera.
+            </p>
+          </div>
+          <div>
+            <label for="fp-cash" class="block text-xs font-semibold text-on-surface mb-1">Comisión pago efectivo (%)</label>
+            <input
+              id="fp-cash"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              aria-describedby="fp-cash-help"
+              formControlName="merchantCashTakeRatePct"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p id="fp-cash-help" class="text-[11px] text-on-surface-variant mt-1">
+              Porcentaje cobrado al comercio cuando el cliente paga en efectivo.
+            </p>
+          </div>
+          <div>
+            <label for="fp-igv" class="block text-xs font-semibold text-on-surface mb-1">IGV sobre comisión (%)</label>
+            <input
+              id="fp-igv"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              aria-describedby="fp-igv-help"
+              formControlName="igvRate"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p id="fp-igv-help" class="text-[11px] text-on-surface-variant mt-1">
+              Impuesto (18% estándar) aplicado sobre la comisión de la plataforma.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="fp-fee" class="block text-xs font-semibold text-on-surface mb-1">Tarifa de servicio al cliente (S/)</label>
+            <input
+              id="fp-fee"
+              type="number"
+              step="0.10"
+              min="0"
+              aria-describedby="fp-fee-help"
+              formControlName="customerServiceFeeFixed"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p id="fp-fee-help" class="text-[11px] text-on-surface-variant mt-1">
+              Monto fijo que paga el comprador al finalizar su pedido.
+            </p>
+          </div>
+          <div>
+            <label for="fp-waive" class="block text-xs font-semibold text-on-surface mb-1">Compra mínima sin tarifa (S/)</label>
+            <input
+              id="fp-waive"
+              type="number"
+              step="1"
+              min="0"
+              aria-describedby="fp-waive-help"
+              formControlName="customerServiceFeeThresholdWaive"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p id="fp-waive-help" class="text-[11px] text-on-surface-variant mt-1">
+              Si el pedido iguala o supera este monto, no se cobra tarifa de servicio.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="fp-from" class="block text-xs font-semibold text-on-surface mb-1">Vigente desde</label>
+            <input
+              id="fp-from"
+              type="datetime-local"
+              formControlName="validFrom"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+          <div>
+            <label for="fp-to" class="block text-xs font-semibold text-on-surface mb-1">Vigente hasta</label>
+            <input
+              id="fp-to"
+              type="datetime-local"
+              formControlName="validTo"
+              class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+          </div>
+        </div>
+        @if (dateRangeInvalid()) {
+          <p class="text-[11px] text-rose-700 -mt-2">La fecha de fin debe ser posterior a la fecha de inicio.</p>
+        }
+
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-on-surface cursor-pointer">
+          <input type="checkbox" formControlName="isActive" class="rounded border-outline-variant text-primary" />
+          <span>Política activa</span>
+        </label>
+
+        <!-- Simulador en vivo -->
+        <section
+          aria-label="Simulador de tarifas en vivo"
+          class="rounded-xl border border-outline-variant bg-surface-container/50 p-3.5 flex flex-col gap-2.5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-on-surface">Simulador de liquidación</span>
+            <div class="flex items-center gap-1.5">
+              @for (preset of [30, 60, 100]; track preset) {
+                <button
+                  type="button"
+                  (click)="simulationAmount.set(preset)"
+                  class="px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors"
+                  [class]="simulationAmount() === preset
+                    ? 'bg-primary text-on-primary border-primary'
+                    : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant hover:bg-surface-container'"
+                >
+                  S/ {{ preset }}
+                </button>
+              }
+              <input
+                type="number"
+                min="0"
+                step="1"
+                [value]="simulationAmount()"
+                (input)="setSimulationAmount($any($event.target).value)"
+                aria-label="Monto de venta simulado"
+                class="w-20 px-2 py-0.5 rounded-md border border-outline-variant bg-surface-container-lowest text-xs tabular-nums text-on-surface"
+              />
+            </div>
+          </div>
+
+          @let sim = simulation();
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-2.5">
+              <span class="text-[11px] text-on-surface-variant block">Venta Digital</span>
+              <p class="font-semibold tabular-nums text-on-surface mt-0.5">
+                Comisión S/ {{ sim.digitalCommission.toFixed(2) }} + IGV S/ {{ sim.digitalIgv.toFixed(2) }}
+              </p>
+              <span class="text-[11px] text-emerald-700 font-semibold tabular-nums">
+                Neto comercio: S/ {{ sim.digitalMerchantNet.toFixed(2) }}
+              </span>
+            </div>
+            <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-2.5">
+              <span class="text-[11px] text-on-surface-variant block">Venta Efectivo</span>
+              <p class="font-semibold tabular-nums text-on-surface mt-0.5">
+                Comisión S/ {{ sim.cashCommission.toFixed(2) }} + IGV S/ {{ sim.cashIgv.toFixed(2) }}
+              </p>
+              <span class="text-[11px] text-on-surface-variant tabular-nums">
+                Retención: S/ {{ sim.cashTotalRetained.toFixed(2) }}
+              </span>
+            </div>
+            <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-2.5">
+              <span class="text-[11px] text-on-surface-variant block">Service Fee Cliente</span>
+              <p class="font-semibold tabular-nums text-on-surface mt-0.5">
+                S/ {{ sim.customerServiceFee.toFixed(2) }}
+              </p>
+              <span class="text-[11px]" [class]="sim.isWaived ? 'text-emerald-700 font-semibold' : 'text-on-surface-variant'">
+                {{ sim.isWaived ? 'Exonerado por umbral' : 'Tarifa estándar aplicada' }}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant">
+          <button
+            type="button"
+            (click)="closeFormModal()"
+            [disabled]="isSaving()"
+            class="px-4 py-2 rounded-xl border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="isSaving() || dateRangeInvalid()"
+            class="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+          >
+            {{ isSaving() ? 'Guardando...' : 'Guardar política' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<app-destructive-action-modal
+  [isOpen]="!!deleteTarget()"
+  title="Eliminar política de tarifas"
+  [message]="'¿Deseas eliminar la política ' + (deleteTarget()?.id ?? '') + '?'"
+  confirmText="Eliminar política"
+  [isLoading]="!!(deleteTarget() && service.deletingIds().has(deleteTarget()!.id))"
+  [errorStatus]="deleteErrorStatus()"
+  [errorMessage]="deleteErrorMessage()"
+  [conflictMetadata]="deleteConflictMetadata()"
+  fallbackLabel="Desactivar política"
+  (cancel)="closeDeleteModal()"
+  (confirm)="confirmDelete()"
+  (fallback)="deactivateFromConflict()"
+/>

@@ -18,6 +18,8 @@ import {
   matChevronRightOutline,
   matHistoryEduOutline,
   matSellOutline,
+  matCategoryOutline,
+  matPercentOutline,
 } from '@ng-icons/material-symbols/outline';
 
 export interface AdminSidebarSections {
@@ -43,6 +45,8 @@ export interface AdminSidebarSections {
       matChevronRightOutline,
       matHistoryEduOutline,
       matSellOutline,
+      matCategoryOutline,
+      matPercentOutline,
     }),
   ],
   selector: 'app-admin-sidebar',
