@@ -65,4 +65,19 @@ describe('AdminPlatformHealth', () => {
     component.filterSuspended.emit();
     expect(spy).toHaveBeenCalled();
   });
+
+  it('debe mostrar tiendas inactivas o cerradas cuando totalStores supera activas + pausadas', () => {
+    fixture.componentRef.setInput('metrics', {
+      ...mockMetricsPerfect,
+      totalStores: 9,
+      activeStores: 8,
+      suspendedStores: 0,
+    });
+    fixture.detectChanges();
+
+    expect(component.activeRatio()).toBe(89);
+    expect(component.otherStores()).toBe(1);
+    expect(component.otherRatio()).toBe(11);
+    expect(fixture.nativeElement.textContent).toContain('1 inactivas');
+  });
 });

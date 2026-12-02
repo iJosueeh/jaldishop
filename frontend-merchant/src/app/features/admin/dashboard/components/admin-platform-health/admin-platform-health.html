@@ -68,13 +68,25 @@
             [style.width.%]="suspendedRatio()"
           ></div>
         }
+        @if (otherRatio() > 0) {
+          <div
+            class="bg-amber-500/80 h-full transition-all duration-500"
+            [style.width.%]="otherRatio()"
+          ></div>
+        }
       </div>
 
-      <div class="flex items-center justify-between text-[11px] text-on-surface-variant font-medium">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant font-medium">
         <span class="flex items-center gap-1 font-mono tabular-nums">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
           {{ metrics().activeStores }} activas
         </span>
+        @if (otherStores() > 0) {
+          <span class="flex items-center gap-1 font-mono tabular-nums">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            {{ otherStores() }} inactivas
+          </span>
+        }
         <span class="flex items-center gap-1 font-mono tabular-nums">
           <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
           {{ metrics().suspendedStores }} pausadas
