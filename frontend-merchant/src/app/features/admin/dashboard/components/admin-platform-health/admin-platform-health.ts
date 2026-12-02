@@ -44,6 +44,19 @@ export class AdminPlatformHealth {
     return Math.round((this.metrics().suspendedStores / total) * 100);
   });
 
+  readonly otherStores = computed(() => {
+    return Math.max(
+      0,
+      this.metrics().totalStores - this.metrics().activeStores - this.metrics().suspendedStores
+    );
+  });
+
+  readonly otherRatio = computed(() => {
+    const total = this.metrics().totalStores;
+    if (total === 0) return 0;
+    return Math.round((this.otherStores() / total) * 100);
+  });
+
   readonly hasIssues = computed(() => {
     return this.metrics().suspendedStores > 0;
   });
